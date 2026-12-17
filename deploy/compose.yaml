@@ -4,6 +4,7 @@
 #   docker compose build
 #   docker compose run --rm --no-deps detector /app/build-engine.sh   # once
 #   docker compose up -d
+#   docker compose --profile dashboard up -d   # optional web dashboard
 #
 # Data flow:
 #   camera --RTSP--> go2rtc --RTSP--> detector --MQTT--> mosquitto --MQTT--> notifier --> ntfy
@@ -136,6 +137,16 @@ services:
       NTFY_BASE_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       EVENTS_LISTEN: 0.0.0.0:9093
+      # Snooze and the iPhone app's event API; all empty by default. The
+      # dashboard needs the same SNOOZE_TOKEN and HISTORY_V2_TOKEN values.
+      # See ../dashboard/README.md.
+      SNOOZE_TOKEN: ${SNOOZE_TOKEN:-}
+      SNOOZE_ACTION_SECRET: ${SNOOZE_ACTION_SECRET:-}
+      SNOOZE_ACTION_BASE_URL: ${SNOOZE_ACTION_BASE_URL:-}
+      DASHBOARD_BASE_URL: ${DASHBOARD_BASE_URL:-}
+      EVENTS_HISTORY_BACKEND: ${EVENTS_HISTORY_BACKEND:-}
+      HISTORY_V2_ENABLED: ${HISTORY_V2_ENABLED:-}
+      HISTORY_V2_TOKEN: ${HISTORY_V2_TOKEN:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${DATA_DIR:-./data}:/data
@@ -144,6 +155,70 @@ services:
     ports:
       - "${PUBLISH_ADDR:-127.0.0.1}:${NOTIFIER_PORT:-9093}:9093"   # event feed, history, /metrics (no auth)
     mem_limit: 512m
+
+  # Optional web dashboard (profile "dashboard"; see ../dashboard/README.md).
+  # Live view, detections overlay, event history and clips, snooze, and the
+  # zone editor, plus the iPhone app's API. It edits ${DATA_DIR}/scene/zones.json
+  # in place and asks the detector and notifier to reload it.
+  #
+  # Published on 127.0.0.1 by default. AUTH_MODE=none (the default) is only
+  # for that: anyone who can reach the port can view the camera and edit the
+  # zones. To open it to a LAN, set DASHBOARD_PUBLISH_ADDR=0.0.0.0 together
+  # with AUTH_MODE=token and DASHBOARD_TOKEN.
+  dashboard:
+    <<: *common
+    profiles: [dashboard]
+    build:
+      context: ../dashboard
+    image: swift-edge-vision/dashboard:local
+    depends_on: [go2rtc, detector, notifier]
+    environment:
+      LISTEN_ADDR: 0.0.0.0
+      LISTEN_PORT: "8080"
+      DETECTOR_URL: http://detector:9090
+      GO2RTC_URL: http://go2rtc:1984
+      NOTIFIER_URL: http://notifier:9093
+      # Clips need the "recording" profile; without it /clips/* answers 502.
+      RECORDER_URL: http://recorder:9996
+      ZONE_SPEC_PATH: /data/scene/zones.json
+      STATE_DIR: /data/dashboard
+      AUTH_MODE: ${AUTH_MODE:-none}
+      DASHBOARD_TOKEN: ${DASHBOARD_TOKEN:-}
+      # Source addresses allowed to connect at all, checked before auth.
+      # Connections to a port published on 127.0.0.1 arrive from the edge
+      # network's gateway (172.30.83.1, fixed below), so the default admits
+      # only the host itself. Opening the dashboard to the LAN needs
+      # AUTH_MODE=token and this set to your LAN range; with AUTH_MODE=none
+      # the server refuses any range wider than single addresses unless
+      # AUTH_NONE_ALLOW_NETWORKS=1.
+      TRUSTED_CLIENT_CIDRS: ${TRUSTED_CLIENT_CIDRS:-127.0.0.0/8,::1/128,172.30.83.1/32}
+      AUTH_NONE_ALLOW_NETWORKS: ${AUTH_NONE_ALLOW_NETWORKS:-0}
+      # Host names (besides localhost and IP addresses) the page may be
+      # opened under; checked in AUTH_MODE=none against DNS rebinding.
+      ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-}
+      # The detector's label file, so the overlay names classes correctly.
+      LABELS_PATH: /app/labels.txt
+      SNOOZE_TOKEN: ${SNOOZE_TOKEN:-}
+      SNOOZE_ACTION_SECRET: ${SNOOZE_ACTION_SECRET:-}
+      # iPhone app endpoints (/api/v1/*). Off by default; see the README.
+      MOBILE_EVENTS_ENABLED: ${MOBILE_EVENTS_ENABLED:-0}
+      MOBILE_EVENT_CLIPS_ENABLED: ${MOBILE_EVENT_CLIPS_ENABLED:-0}
+      MOBILE_FEEDBACK_ENABLED: ${MOBILE_FEEDBACK_ENABLED:-0}
+      HISTORY_V2_TOKEN: ${HISTORY_V2_TOKEN:-}
+      MOBILE_EVENT_CLIP_PATH: camera
+      TZ: ${TZ:-UTC}
+    # Unprivileged. It must be able to write ${DATA_DIR}/scene (zone saves);
+    # set DASHBOARD_UID/GID to the owner of that directory if it is not 1000.
+    user: "${DASHBOARD_UID:-1000}:${DASHBOARD_GID:-1000}"
+    volumes:
+      # Only what the dashboard writes: the shared zone file's directory and
+      # its own state (baseline still cache, app feedback database).
+      - ${DATA_DIR:-./data}/scene:/data/scene
+      - dashboard-state:/data/dashboard
+      - ../detector/labels.txt:/app/labels.txt:ro
+    ports:
+      - "${DASHBOARD_PUBLISH_ADDR:-127.0.0.1}:${DASHBOARD_PORT:-8080}:8080"
+    mem_limit: 256m
 
   # Optional alert descriptions (profile "descriptions"; see README.md,
   # "Descriptions"). Off by default. A small vision-language model watches
@@ -181,7 +256,15 @@ services:
     oom_score_adj: 500
 
 networks:
-  edge: {}
+  edge:
+    # A fixed subnet so the dashboard's allowlist can name the gateway that
+    # host-local connections arrive from. Change it (and the dashboard's
+    # TRUSTED_CLIENT_CIDRS default) if it clashes with a network you use.
+    ipam:
+      config:
+        - subnet: 172.30.83.0/24
+          gateway: 172.30.83.1
 
 volumes:
   mosquitto-data: {}
+  dashboard-state: {}

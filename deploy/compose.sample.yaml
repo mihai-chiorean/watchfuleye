@@ -9,6 +9,7 @@
 #     YOLO26n COCO export (80 classes, 640x640) instead of the ones baked
 #     into the image
 #   - the notifier gets the same label file and the class roles for COCO
+#   - the dashboard (profile "dashboard") gets the same label file
 services:
   go2rtc:
     volumes:
@@ -24,5 +25,9 @@ services:
     environment:
       CLASS_COVERED_MOTORCYCLE: none
       CLASS_UNCOVERED_MOTORCYCLE: motorcycle
+    volumes:
+      - ./sample/labels.txt:/app/labels.txt:ro
+
+  dashboard:
     volumes:
       - ./sample/labels.txt:/app/labels.txt:ro

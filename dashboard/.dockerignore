@@ -1,0 +1,6 @@
+cmd/
+*_test.go
+Dockerfile
+.dockerignore
+README.md
+web/node_modules/
