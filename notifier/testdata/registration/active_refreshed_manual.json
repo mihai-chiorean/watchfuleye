@@ -1,0 +1,1 @@
+{"auto_runs_today":0,"busy":false,"dry_run":false,"incident":null,"last_result":{"at":"2026-12-01T10:00:00+00:00","detail":{"detector_valid":true,"variants":["day","dusk"]},"move":"none","outcome":"refreshed","reason":"light changed","revision":51,"trigger":"manual"},"library_frames":26,"mode":"active","refresh_due":[],"revision":51,"running":false}

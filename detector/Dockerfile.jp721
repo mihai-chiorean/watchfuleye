@@ -127,9 +127,12 @@ ARG DETECTOR_IMAGE_REF=unknown
 
 # trtexec (/usr/src/tensorrt/bin/trtexec) at the image's own TensorRT version:
 # the engine must be built on the device with the TensorRT that loads it.
+# libturbojpeg: JPEG encoder of GET /api/v1/scene/frame.jpg, loaded with
+# dlopen at first use. Without the package only that endpoint answers 503.
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libnvinfer-bin=${TRT_VERSION} \
+        libturbojpeg \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/src/tensorrt/bin/trtexec /usr/local/bin/trtexec \
     && test "$(dpkg-query -W -f='${Version}' libnvinfer10)" = "${TRT_VERSION}"

@@ -12,8 +12,11 @@
 //     accelerates the down edge; "online" is ignored, because it cannot vouch
 //     for frame delivery. Only a delivered frame restores the feed.
 //
-// Retained state topics are not subscribed; handleMQTTMessage drops anything
-// other than the detections and health topics.
+// Retained state topics are not subscribed, with one exception: the scene
+// registrar's <prefix>/state/registration when a registrationMonitor is wired.
+// Its deliveries go to that monitor straight from the client callback and
+// never enter the detections buffer or the frame path. handleMQTTMessage drops
+// anything other than the detections and health topics.
 package main
 
 import (
@@ -304,8 +307,13 @@ func (p *spatialPipeline) consumeMQTTOnce(ctx context.Context, clock *frameClock
 	}()
 
 	lost := make(chan error, 1)
+	registrationTopic := cfg.mqttRegistrationTopic()
 	client := dial(cfg,
 		func(topic string, payload []byte) {
+			if p.registration != nil && topic == registrationTopic {
+				p.registration.offer(payload)
+				return
+			}
 			dropped, accepted := deliveries.enqueue(topic, payload)
 			if accepted && dropped != 0 && p.metrics != nil {
 				p.metrics.mqttBufferDropped.Add(uint64(dropped))
@@ -348,6 +356,13 @@ func (p *spatialPipeline) consumeMQTTOnce(ctx context.Context, clock *frameClock
 	for _, topic := range []string{cfg.mqttDetectionsTopic(), cfg.mqttHealthTopic()} {
 		if err := waitMQTTToken(client.Subscribe(topic, 0)); err != nil {
 			return fmt.Errorf("mqtt subscribe %s: %w", topic, err)
+		}
+	}
+	// QoS 1 for the registrar's status: every document is a state change the
+	// push policy may act on, and its dedupe absorbs at-least-once repeats.
+	if p.registration != nil {
+		if err := waitMQTTToken(client.Subscribe(registrationTopic, 1)); err != nil {
+			return fmt.Errorf("mqtt subscribe %s: %w", registrationTopic, err)
 		}
 	}
 

@@ -559,7 +559,7 @@ func historySink(s historyStore) dwellfsm.MachineSink {
 // the history, snooze, zone and clip routes on one listener until ctx is
 // cancelled. eventfeed's mux is private, so this reimplements its
 // listen/shutdown shape and mounts its handler.
-func runEventServer(ctx context.Context, log *slog.Logger, addr string, hub *eventfeed.Hub, store historyStore, metrics *notifierMetrics, snooze *snoozeHandlers, feed *feedWatcher, zonesAPI *zoneAPI, asymmetricShadow *asymmetricEMAShadow, observationRuntime *motorcycleObservationRuntime, eventsDir string, historyV2Enabled bool, historyV2Token string) {
+func runEventServer(ctx context.Context, log *slog.Logger, addr string, hub *eventfeed.Hub, store historyStore, metrics *notifierMetrics, snooze *snoozeHandlers, feed *feedWatcher, zonesAPI *zoneAPI, registration *registrationMonitor, asymmetricShadow *asymmetricEMAShadow, observationRuntime *motorcycleObservationRuntime, eventsDir string, historyV2Enabled bool, historyV2Token string) {
 	mux := http.NewServeMux()
 	// Override the vendored process-only health endpoint with end-to-end detector
 	// ingest health. The more-specific pattern wins over the "/" mount below.
@@ -583,6 +583,10 @@ func runEventServer(ctx context.Context, log *slog.Logger, addr string, hub *eve
 	}
 	if zonesAPI != nil {
 		zonesAPI.register(mux)
+	}
+	// Read-only scene-registrar status (registration.go).
+	if registration != nil {
+		registration.register(mux)
 	}
 	// Durable history + the VLM sidecar's description hooks (this package). All
 	// gated on a live store: with history disabled there is nothing to read or

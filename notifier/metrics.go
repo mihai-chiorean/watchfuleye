@@ -118,6 +118,23 @@ type notifierMetrics struct {
 	observationUnknownCount        atomic.Uint64
 	observationKnownRecoveries     atomic.Uint64
 	observationGoneLatencyNano     atomic.Int64
+
+	// Scene-registrar status (registration.go). Fixed kind, reason,
+	// state and mode cardinality; state and mode hold indexes into the name
+	// tables there.
+	registrationMessages        atomic.Uint64
+	registrationDecodeErrors    atomic.Uint64
+	registrationDropped         atomic.Uint64
+	registrationPushesSent      [registrationKindCount]atomic.Uint64
+	registrationPushFailures    [registrationKindCount]atomic.Uint64
+	registrationSuppressed      [registrationSuppressCount]atomic.Uint64
+	registrationState           atomic.Int64
+	registrationMode            atomic.Int64
+	registrationLastMessageNano atomic.Int64
+	registrationStartNano       atomic.Int64
+	registrationStaleAfterNano  atomic.Int64
+	registrationPushEnabled     atomic.Int64
+	registrationZoneNudges      [zoneNudgeOutcomeCount]atomic.Uint64
 }
 
 func (m *notifierMetrics) observeClassifierDecision(decision observationclassifier.Decision) {
@@ -624,6 +641,8 @@ func metricsHandler(metrics *notifierMetrics, store historyStore, asymmetricShad
 			fmt.Fprintf(&out, "sev_notifier_asymmetric_ema_shadow_resets_total{reason=\"scene_rebaseline\"} %d\n", shadow.SceneResets)
 			fmt.Fprintf(&out, "sev_notifier_asymmetric_ema_shadow_resets_total{reason=\"other\"} %d\n", shadow.OtherResets)
 		}
+
+		writeRegistrationMetrics(&out, metrics, scrapeAt)
 
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")

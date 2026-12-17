@@ -492,7 +492,7 @@ func TestRunEventServerMountsSnooze(t *testing.T) {
 
 	hub := eventfeed.NewHub()
 	// store=nil is valid — snooze routes mount independently of the store.
-	go runEventServer(ctx, discardLog(), "127.0.0.1:19399", hub, nil, &notifierMetrics{}, handlers, nil, nil, nil, nil, "", false, "")
+	go runEventServer(ctx, discardLog(), "127.0.0.1:19399", hub, nil, &notifierMetrics{}, handlers, nil, nil, nil, nil, nil, "", false, "")
 
 	base := "http://127.0.0.1:19399"
 	// Poll until the listener is up (bounded).
