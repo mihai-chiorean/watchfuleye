@@ -62,8 +62,9 @@ The repository ships no weights.
    `[1, 300, 6]`, laid out as `x1, y1, x2, y2, confidence, class_id` in input
    pixels.
    With Ultralytics: `yolo export model=<weights>.pt format=onnx
-   end2end=True`. Without `end2end=True` the export can come out as
-   `[1, 84, 8400]`, which the parser rejects.
+   end2end=True max_det=300`. Without `end2end=True` the export can come out
+   as `[1, 84, 8400]`, and without `max_det=300` as `[1, 1000, 6]`; the parser
+   rejects both.
    [`deploy/README.md`](../deploy/README.md#setup) has the full commands and
    a way to try a stock model without editing the files below.
 2. Edit `labels.txt`: one class name per line, in the model's class-id order.

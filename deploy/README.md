@@ -64,11 +64,14 @@ All commands run from this directory (`deploy/`).
 
    ```sh
    pip install ultralytics onnx onnxslim
-   yolo export model=yolo26n.pt format=onnx imgsz=640 end2end=True
+   yolo export model=yolo26n.pt format=onnx imgsz=640 end2end=True max_det=300
    ```
 
-   Keep `end2end=True`. Without it, Ultralytics 8.4 exported the same weights
-   with a `[1, 84, 8400]` output, which the detector's parser rejects. The
+   Keep both flags. Without `end2end=True`, Ultralytics 8.4 exported the same
+   weights with a `[1, 84, 8400]` output, which the detector's parser rejects.
+   Without `max_det=300`, Ultralytics 8.4.244 exported `[1, 1000, 6]` (8.4.225
+   gave 300 by default). 8.4.244 also prints a deprecation warning for
+   `end2end=True`; the export still works. The
    export prints the output shape; you can also check the file:
 
    ```sh

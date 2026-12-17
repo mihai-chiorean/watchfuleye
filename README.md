@@ -138,7 +138,7 @@ expected output of each step. In short:
    tensor of shape `[1, 300, 6]` (`x1, y1, x2, y2, confidence, class_id`), with
    classes matching [`detector/labels.txt`](detector/labels.txt). With
    Ultralytics that is `yolo export model=<weights>.pt format=onnx
-   end2end=True`; the flag matters, see
+   end2end=True max_det=300`; both flags matter, see
    [the model step](deploy/README.md#setup). The TensorRT engine is built on
    the device, inside the detector image, with the TensorRT version that will
    load it.
