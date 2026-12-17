@@ -135,8 +135,8 @@ All commands run from this directory (`deploy/`).
    ```
 
    It prints two lines straight away and then stays quiet while TensorRT
-   works. Allow ten minutes or more for a nano-sized model at 640×640, and
-   longer at 1280×1280:
+   works. A nano-sized model at 640×640 took 7.5 minutes on an Orin Nano;
+   allow longer at 1280×1280:
 
    ```
    build-engine: TensorRT 10.16.1.11-1+cuda13.2, ONNX /models/model.onnx (<sha256>)
@@ -149,8 +149,8 @@ All commands run from this directory (`deploy/`).
    `engine-cache/model_fp16.engine` exists.
 
    The engine build is the most memory-hungry step. On an 8 GB board, stop
-   other GPU and memory-heavy workloads first: with about 2 GB free it used
-   more than 1.6 GB before it had finished. If the build is killed, delete
+   other GPU and memory-heavy workloads first: it peaked at about 1.5 GB for
+   YOLO26n at 640×640. If the build is killed, delete
    the leftover `engine-cache/model_fp16.engine.tmp-*` file.
 
    After you replace the model, add `--force` to rebuild.
@@ -193,14 +193,22 @@ needs no changes to `labels.txt` or `nvinfer_config.txt`: the overlay mounts
 2. Export the stock model as shown in step 2 and copy it to
    `models/model.onnx`. Skip the edits to `labels.txt` and
    `nvinfer_config.txt`.
-3. Copy a sample clip (1080p H.264, 48 seconds) out of the detector image:
+3. Copy a sample clip (1080p H.264, 48 seconds) out of the detector image and
+   re-encode it once without B-frames:
 
    ```sh
    docker compose run --rm --no-deps detector \
-     cp /opt/nvidia/deepstream/deepstream/samples/streams/sample_1080p_h264.mp4 /data/sample.mp4
+     cp /opt/nvidia/deepstream/deepstream/samples/streams/sample_1080p_h264.mp4 /data/sample-src.mp4
+   docker run --rm --entrypoint ffmpeg -v "$PWD/data:/d" alexxit/go2rtc:1.9.14 \
+     -hide_banner -v error -i /d/sample-src.mp4 -an -c:v libx264 -preset veryfast \
+     -tune zerolatency -bf 0 -g 30 -pix_fmt yuv420p /d/sample.mp4
    ```
 
-   It lands in `data/sample.mp4`. Any H.264 MP4 of your own works too.
+   The result is `data/sample.mp4` (use your `DATA_DIR` if you changed it);
+   the re-encode took 33 seconds on an Orin Nano. It is needed because
+   NVIDIA's clip contains B-frames: the relay serves it, but the detector
+   stays at `deepstream_fps 0`. IP cameras normally send no B-frames. An
+   H.264 MP4 of your own works too, re-encoded the same way.
 4. Build the engine (step 5 above), then start everything except the
    notifier:
 
@@ -236,7 +244,8 @@ running another GPU workload at the same time:
 | Pull the DeepStream base image | depends on your connection | 6.4 GB download, 16.6 GB unpacked | |
 | `docker compose build` (detector, `BUILD_JOBS=2`) | 17.5 min, of which 14 min is `swift build` | about 4.5 GB while building, about 7 GB of build cache afterwards | under 1 GB |
 | `docker compose build` (notifier) | under 1 min | 200 MB image | |
-| Engine build (YOLO26n, 640×640, FP16) | more than 6 min (stopped before it finished, to protect the other workload) | | more than 1.6 GB |
+| Engine build (YOLO26n, 640×640, FP16) | 7.5 min (measured on a later run with the board otherwise idle) | 8 MB engine | about 1.5 GB at peak |
+| Detector on the sample clip (1080p, 30 fps) | | | about 410 MB, half of one CPU core |
 | Relay, broker and notifier at idle | | | about 35 MB together |
 
 `docker builder prune` frees the build cache once the images are built.
