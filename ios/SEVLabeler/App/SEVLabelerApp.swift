@@ -112,7 +112,9 @@ struct AppRootView: View {
 
           NativeLiveView(
             settings: gatewaySettings,
-            isActive: selectedTab == .live && scenePhase == .active
+            isActive: selectedTab == .live && scenePhase == .active,
+            availability: model.nativeLiveAvailability,
+            onRetryAvailability: { refreshRequest += 1 }
           )
           .tabItem { Label("Live", systemImage: "video.fill") }
           .tag(AppTab.live)

@@ -5,6 +5,9 @@ internal import UIKit
 struct NativeLiveView: View {
   let settings: GatewaySettings
   let isActive: Bool
+  /// From the backend's bootstrap. WebRTC starts only when this is `.ready`.
+  let availability: NativeLiveAvailability
+  let onRetryAvailability: () -> Void
 
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   @State private var settingsPresented = false
@@ -17,11 +20,14 @@ struct NativeLiveView: View {
     NavigationStack {
       Group {
         if let endpoint = settings.endpoint {
-          if isActive {
+          if availability != .ready {
+            unavailableState
+          } else if isActive {
             NativeLiveSurface(
               endpoint: endpoint,
               usesLandscapeWorkspace: usesLandscapeWorkspace
             )
+            .id(endpoint)
           } else {
             AppPalette.background
           }
@@ -30,7 +36,7 @@ struct NativeLiveView: View {
             Label("Private gateway required", systemImage: "video.fill")
           } description: {
             Text(
-              "Add the dashboard backend address to view private live video. The app never contacts the Jetson directly."
+              "Add the dashboard backend address to view live video. The app never contacts the Jetson directly."
             )
           } actions: {
             Button("Configure gateway") { settingsPresented = true }
@@ -53,6 +59,37 @@ struct NativeLiveView: View {
       .sheet(isPresented: $settingsPresented) {
         GatewaySettingsView(settings: settings)
       }
+    }
+  }
+
+  @ViewBuilder
+  private var unavailableState: some View {
+    ContentUnavailableView {
+      Label(availability.title, systemImage: unavailableSymbol)
+    } description: {
+      Text(availability.message)
+    } actions: {
+      switch availability {
+      case .checking:
+        ProgressView()
+      case .tokenRejected:
+        Button("Enter token") { settingsPresented = true }
+          .buttonStyle(.borderedProminent)
+      case .backendUnreachable:
+        Button("Try again") { onRetryAvailability() }
+          .buttonStyle(.borderedProminent)
+      case .unavailable, .ready:
+        EmptyView()
+      }
+    }
+  }
+
+  private var unavailableSymbol: String {
+    switch availability {
+    case .checking: "hourglass"
+    case .tokenRejected: "key.slash"
+    case .backendUnreachable: "wifi.exclamationmark"
+    case .unavailable, .ready: "video.slash"
     }
   }
 }
@@ -249,6 +286,21 @@ private struct LiveVideoViewport: View {
   }
 }
 
+/// Signaling answers that retrying cannot fix. The WebRTC loop stops on them
+/// and shows the message until the user reconnects or the settings change.
+enum NativeLiveRetryPolicy {
+  static func terminalMessage(for error: any Error) -> String? {
+    switch error {
+    case WHEPGatewayError.unauthorized:
+      "Token missing or wrong · enter the backend token in settings"
+    case WHEPGatewayError.nativeLiveUnavailable:
+      "Live video is not available from this backend"
+    default:
+      nil
+    }
+  }
+}
+
 @Observable
 @MainActor
 private final class NativeLiveModel {
@@ -257,6 +309,9 @@ private final class NativeLiveModel {
     case connecting
     case connected
     case recovering
+    /// A terminal answer (token rejected, native live unavailable). No retry
+    /// until the user reconnects or the configuration changes.
+    case stopped
   }
 
   enum DetectionConnectionState: Equatable {
@@ -264,6 +319,7 @@ private final class NativeLiveModel {
     case connecting
     case connected
     case recovering
+    case tokenRejected
   }
 
   let renderer: AtomicWebRTCMetalView
@@ -296,6 +352,7 @@ private final class NativeLiveModel {
     case .connecting: "Connecting WebRTC"
     case .connected: "Native live video"
     case .recovering: "Recovering video"
+    case .stopped: "Video stopped"
     }
   }
 
@@ -303,6 +360,7 @@ private final class NativeLiveModel {
     switch videoConnectionState {
     case .connected: AppPalette.teal
     case .connecting, .recovering: AppPalette.warning
+    case .stopped: AppPalette.danger
     case .idle: AppPalette.muted
     }
   }
@@ -313,6 +371,7 @@ private final class NativeLiveModel {
     case .connecting: "Connecting detections"
     case .connected: "Detections connected"
     case .recovering: "Detections recovering"
+    case .tokenRejected: "Token missing or wrong"
     }
   }
 
@@ -320,6 +379,7 @@ private final class NativeLiveModel {
     switch connectionState {
     case .connected: AppPalette.teal
     case .connecting, .recovering: AppPalette.warning
+    case .tokenRejected: AppPalette.danger
     case .idle: AppPalette.muted
     }
   }
@@ -339,11 +399,15 @@ private final class NativeLiveModel {
       }
     case .recovering:
       "The detector stream ended or stalled. Retrying with bounded backoff."
+    case .tokenRejected:
+      "The backend answered 401. Enter the backend's token in the settings, then reconnect."
     }
   }
 
   var overlayNotice: String {
-    if let videoFailureMessage, videoConnectionState == .recovering {
+    if let videoFailureMessage,
+      videoConnectionState == .recovering || videoConnectionState == .stopped
+    {
       return videoFailureMessage
     }
     switch overlaySessionState {
@@ -410,6 +474,11 @@ private final class NativeLiveModel {
       } catch {
         await peer.stop(ownerGeneration: runGeneration)
         guard !Task.isCancelled else { break }
+        if let terminal = NativeLiveRetryPolicy.terminalMessage(for: error) {
+          videoConnectionState = .stopped
+          videoFailureMessage = terminal
+          break
+        }
         videoConnectionState = .recovering
         videoFailureMessage = Self.userMessage(for: error)
         retryAttempt = min(retryAttempt + 1, 5)
@@ -435,6 +504,10 @@ private final class NativeLiveModel {
       } catch {
         guard !Task.isCancelled else { return }
         discardLatestFrame()
+        if (error as? GatewayOperationsError)?.isUnauthorized == true {
+          connectionState = .tokenRejected
+          return
+        }
         connectionState = .recovering
         retryAttempt = min(retryAttempt + 1, 5)
         do {
@@ -552,6 +625,8 @@ private final class NativeLiveModel {
       } catch {
         return
       }
+      // A terminal signaling answer has stopped video; do not restart it.
+      if videoConnectionState == .stopped { return }
       overlaySessionState = renderer.evaluateFreshness()
       if overlaySessionState == .reconnecting {
         videoFailureMessage = "Decoded video stopped for 500 ms · reconnecting"

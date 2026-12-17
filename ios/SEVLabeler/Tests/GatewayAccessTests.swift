@@ -271,3 +271,68 @@ struct GatewayAccessTests {
     #expect(ClipFailureReason.classify(ClipTransferError.httpStatus(403)) == .accessDenied)
   }
 }
+
+@Suite("Native live availability")
+struct NativeLiveAvailabilityTests {
+  @Test("a disabled native_live capability means no connection attempt")
+  func disabledCapability() {
+    let bootstrap = MobileBootstrap.testFixture(nativeLive: false)
+    let availability = NativeLiveAvailability.resolve(bootstrap: bootstrap, access: .granted)
+    #expect(availability == .unavailable(status: "disabled"))
+    #expect(availability.title == "Live video is not available from this backend")
+  }
+
+  @Test("a ready native_live capability allows the relay path")
+  func readyCapability() {
+    let bootstrap = MobileBootstrap.testFixture(nativeLive: true)
+    #expect(NativeLiveAvailability.resolve(bootstrap: bootstrap, access: .granted) == .ready)
+  }
+
+  @Test("access problems take precedence over a stale bootstrap")
+  func accessStates() {
+    let bootstrap = MobileBootstrap.testFixture(nativeLive: true)
+    #expect(
+      NativeLiveAvailability.resolve(bootstrap: bootstrap, access: .tokenRejected)
+        == .tokenRejected)
+    #expect(
+      NativeLiveAvailability.resolve(bootstrap: nil, access: .unreachable)
+        == .backendUnreachable)
+    #expect(NativeLiveAvailability.resolve(bootstrap: nil, access: .unknown) == .checking)
+    #expect(
+      NativeLiveAvailability.resolve(bootstrap: bootstrap, access: .granted, isDemoMode: true)
+        != .ready)
+  }
+
+  @Test("typed 503 native_live_unavailable stops the WebRTC loop")
+  func typed503IsTerminal() throws {
+    let url = try #require(URL(string: "http://10.0.0.20:8080/api/v1/live/whep"))
+    let response = try #require(
+      HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil))
+    let body = Data(
+      #"{"error":{"code":"native_live_unavailable","message":"no relay"}}"#.utf8)
+    #expect(throws: WHEPGatewayError.nativeLiveUnavailable) {
+      try WHEPGatewayClient.requireStatus(response, data: body, expected: 201)
+    }
+    #expect(
+      NativeLiveRetryPolicy.terminalMessage(for: WHEPGatewayError.nativeLiveUnavailable)
+        == "Live video is not available from this backend")
+  }
+
+  @Test("other 503s and 401 are classified separately")
+  func otherStatuses() throws {
+    let url = try #require(URL(string: "http://10.0.0.20:8080/api/v1/live/turn-credentials"))
+    let unavailable = try #require(
+      HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil))
+    #expect(throws: WHEPGatewayError.httpStatus(503)) {
+      try WHEPGatewayClient.requireStatus(unavailable, data: Data("busy".utf8), expected: 200)
+    }
+    #expect(NativeLiveRetryPolicy.terminalMessage(for: WHEPGatewayError.httpStatus(503)) == nil)
+
+    let unauthorized = try #require(
+      HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil))
+    #expect(throws: WHEPGatewayError.unauthorized) {
+      try WHEPGatewayClient.requireStatus(unauthorized, data: Data(), expected: 200)
+    }
+    #expect(NativeLiveRetryPolicy.terminalMessage(for: WHEPGatewayError.unauthorized) != nil)
+  }
+}

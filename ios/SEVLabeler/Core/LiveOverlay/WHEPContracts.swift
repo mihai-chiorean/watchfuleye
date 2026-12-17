@@ -134,6 +134,10 @@ struct WHEPAnswer: Sendable, Equatable {
 enum WHEPGatewayError: Error, Sendable, Equatable {
   case invalidResponse
   case httpStatus(Int)
+  /// `401`: the backend token is missing or wrong.
+  case unauthorized
+  /// Typed `503 native_live_unavailable`: the backend has no relay path.
+  case nativeLiveUnavailable
   case malformedRelayConfiguration
   case expiredRelayConfiguration
   case cacheableRelayConfiguration

@@ -332,7 +332,8 @@ extension MobileBootstrap {
     events: Bool = true,
     eventClip: Bool = false,
     feedback: Bool = false,
-    inboxDispositions: Bool = false
+    inboxDispositions: Bool = false,
+    nativeLive: Bool = false
   ) -> Self {
     Self(
       schema: "swift-edge-vision.bootstrap/v1",
@@ -352,7 +353,7 @@ extension MobileBootstrap {
           enabled: inboxDispositions,
           status: inboxDispositions ? "ready" : "disabled"
         ),
-        nativeLive: Capability(enabled: false, status: "disabled")
+        nativeLive: Capability(enabled: nativeLive, status: nativeLive ? "ready" : "disabled")
       ),
       limits: Limits(
         eventPageMaxItems: 100,

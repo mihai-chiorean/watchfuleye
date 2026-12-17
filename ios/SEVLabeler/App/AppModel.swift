@@ -85,6 +85,7 @@ final class AppModel {
   private var gatewayAPIClient: (any GatewayAPIClient)?
   private let gatewayAPIClientFactory: GatewayAPIClientFactory
   private(set) var mobileBootstrap: MobileBootstrap?
+  private(set) var gatewayAccess: GatewayAccessState = .unknown
   private let feedbackStore: any PendingFeedbackStoring
   private var clipRepository: (any ClipProviding)?
   private let clipRepositoryFactory: GatewayClipRepositoryFactory?
@@ -169,6 +170,7 @@ final class AppModel {
       let previousClipRepository = clipRepository
       gatewayAPIClient = nil
       mobileBootstrap = nil
+      gatewayAccess = .unknown
       eventGatewayEndpoint = endpoint
       eventRepository = EventInboxUnavailableRepository(
         error: endpoint == nil
@@ -235,6 +237,7 @@ final class AppModel {
       let bootstrap = try await bootstrapTask.value
       guard generation == gatewayConfigurationGeneration, !Task.isCancelled else { return }
       self.bootstrapTask = nil
+      gatewayAccess = .granted
       apply(bootstrap: bootstrap, client: client, endpoint: endpoint)
     } catch is CancellationError {
       guard generation == gatewayConfigurationGeneration else { return }
@@ -254,10 +257,16 @@ final class AppModel {
       else { return }
       gatewayAPIClient = nil
       let tokenRejected = Self.isTokenRejection(error)
+      gatewayAccess = tokenRejected ? .tokenRejected : .unreachable
       markGatewayCapabilitiesUnavailable(
         error: tokenRejected ? .gatewayTokenRejected : .gatewayBootstrapUnavailable
       )
     }
+  }
+
+  /// Whether the Live tab may start WebRTC; see `NativeLiveAvailability`.
+  var nativeLiveAvailability: NativeLiveAvailability {
+    .resolve(bootstrap: mobileBootstrap, access: gatewayAccess, isDemoMode: isDemoMode)
   }
 
   nonisolated static func isTokenRejection(_ error: any Error) -> Bool {

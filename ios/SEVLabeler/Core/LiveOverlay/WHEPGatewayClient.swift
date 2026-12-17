@@ -32,7 +32,7 @@ actor WHEPGatewayClient: WHEPGatewayServing {
     request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, response) = try await session.data(for: request)
-    let http = try requireStatus(response, expected: 200)
+    let http = try Self.requireStatus(response, data: data, expected: 200)
     guard Self.isNoStore(http) else {
       throw WHEPGatewayError.cacheableRelayConfiguration
     }
@@ -49,7 +49,7 @@ actor WHEPGatewayClient: WHEPGatewayServing {
     request.httpBody = Data(offerSDP.utf8)
 
     let (data, response) = try await session.data(for: request)
-    let http = try requireStatus(response, expected: 201)
+    let http = try Self.requireStatus(response, data: data, expected: 201)
     return try Self.parseAnswer(data: data, response: http)
   }
 
@@ -93,13 +93,34 @@ actor WHEPGatewayClient: WHEPGatewayServing {
     }
   }
 
-  private func requireStatus(_ response: URLResponse, expected: Int) throws -> HTTPURLResponse {
+  /// Maps the backend's answers. `401` means the token is missing or wrong;
+  /// a `503` whose typed error code is `native_live_unavailable` means this
+  /// backend does not serve native live video at all. Neither is retried.
+  static func requireStatus(
+    _ response: URLResponse,
+    data: Data,
+    expected: Int
+  ) throws -> HTTPURLResponse {
     guard let http = response as? HTTPURLResponse else {
       throw WHEPGatewayError.invalidResponse
     }
     guard http.statusCode == expected else {
+      if http.statusCode == 401 {
+        throw WHEPGatewayError.unauthorized
+      }
+      if http.statusCode == 503,
+        let envelope = try? JSONDecoder().decode(ErrorCodeEnvelope.self, from: data),
+        envelope.error.code == "native_live_unavailable"
+      {
+        throw WHEPGatewayError.nativeLiveUnavailable
+      }
       throw WHEPGatewayError.httpStatus(http.statusCode)
     }
     return http
+  }
+
+  private struct ErrorCodeEnvelope: Decodable {
+    struct Detail: Decodable { let code: String }
+    let error: Detail
   }
 }
