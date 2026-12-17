@@ -523,10 +523,14 @@ What to know before you turn it on:
 - **Privacy.** Clips stay on the board. The model server listens on loopback
   inside the container, and nothing is sent to a cloud service.
 
-The image for this service was not built, and the service was not run, from
-this repository's compose stack for this guide. The worker's unit tests pass
-(see [`../describe/README.md`](../describe/README.md#tests)); the measurements
-above come from the deployment this code was taken from.
+What was run for this guide, on an Orin Nano with the Qwen3.5-4B bundle: the
+image builds from this repository (6.9 GB); the container starts, the model
+server is ready about 15 seconds later, and its warm-up request is answered in
+1.2 seconds, with the container at 3.1 GiB. It was started on its own, without
+the notifier and recorder, so a description of a real alert was not produced
+on this compose stack. The worker's unit tests pass (see
+[`../describe/README.md`](../describe/README.md#tests)); the other
+measurements above come from the deployment this code was taken from.
 
 ## Where to look
 
