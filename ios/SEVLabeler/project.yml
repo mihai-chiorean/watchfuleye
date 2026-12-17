@@ -1,0 +1,91 @@
+name: SEVLabeler
+options:
+  bundleIdPrefix: com.example.swiftedgevision
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  SEVSchema:
+    path: ../SEVSchema
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+    SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT: YES
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 0.1.0
+    # Set your Apple Developer team ID here, or pick a team in Xcode's
+    # Signing & Capabilities tab after generating the project.
+    DEVELOPMENT_TEAM: ""
+  configs:
+    # Optional: an origin to prefill in Debug builds, for example
+    # "https://gateway.example:8443". Leave Release empty.
+    Debug:
+      SEV_DEFAULT_GATEWAY_ORIGIN: ""
+    Release:
+      SEV_DEFAULT_GATEWAY_ORIGIN: ""
+targets:
+  SEVLabeler:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Core
+      - path: Features
+      - path: Shared
+      - path: Fixtures
+      - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+    dependencies:
+      - framework: Vendor/WebRTC.xcframework
+        embed: true
+      - package: SEVSchema
+        product: SEVSchema
+    settings:
+      base:
+        # Placeholder. Replace with an identifier you own.
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.swiftedgevision.labeler
+        PRODUCT_NAME: SEVLabeler
+        PRODUCT_MODULE_NAME: SEVLabeler
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES:
+            - bike-gone.json
+            - camera-incident.json
+            - example-zone-spec.json
+            - interaction-observed.json
+            - malformed-optional-evidence.json
+            - person-at-bike.json
+  SEVLabelerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: SEVLabeler
+      - package: SEVSchema
+        product: SEVSchema
+    settings:
+      base:
+        # Placeholder. Replace with an identifier you own.
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.swiftedgevision.labeler.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  SEVLabeler:
+    build:
+      targets:
+        SEVLabeler: all
+        SEVLabelerTests: [test]
+    test:
+      gatherCoverageData: true
+      targets:
+        - SEVLabelerTests

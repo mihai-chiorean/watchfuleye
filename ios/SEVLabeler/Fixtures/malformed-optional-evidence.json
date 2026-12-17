@@ -1,0 +1,25 @@
+{
+  "schema": "swift-edge-vision.event-detail/v1",
+  "event": {
+    "schema": "swift-edge-vision.event-summary/v1",
+    "event_key": "Ly9jYW1lcmExL3BlcnNvbiNtYWxmb3JtZWQtMQ",
+    "event_id": "//camera1/person#malformed-1",
+    "etag": "event-malformed-v1",
+    "revision": 1,
+    "occurred_at": "2026-01-15T18:10:00Z",
+    "updated_at": "2026-01-15T18:10:00Z",
+    "occurrence_quality": "legacy_fallback",
+    "category": "presence",
+    "kind": "present",
+    "alert": "person_at_bike",
+    "stream": {"camera_id": "camera1", "zone_id": "motorcycle-buffer-zone", "object_class": "person", "sequence": 19, "config_rev": "0000000000a1"},
+    "description": {"status": "ready", "text": "A person walked past.", "assessment": null, "verifier": "unresolved"},
+    "clip": {"status": "gap", "playback_url": null, "duration_seconds": null, "partial": false},
+    "feedback": {"status": "needs_review", "latest_feedback_id": null}
+  },
+  "fsm_evidence": {"quality": "captured", "bike": "not-an-object"},
+  "interaction_evidence": "malformed optional payload",
+  "timeline": [],
+  "feedback": null,
+  "raw_metadata_url": "/api/v1/events/Ly9jYW1lcmExL3BlcnNvbiNtYWxmb3JtZWQtMQ/raw"
+}

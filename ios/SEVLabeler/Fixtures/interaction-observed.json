@@ -1,0 +1,48 @@
+{
+  "schema": "swift-edge-vision.event-detail/v1",
+  "event": {
+    "schema": "swift-edge-vision.event-summary/v1",
+    "event_key": "Ly9jYW1lcmExL21vdG9yY3ljbGUjaW50ZXJhY3Rpb24tMQ",
+    "event_id": "//camera1/motorcycle#interaction-1",
+    "etag": "event-interaction-v3",
+    "revision": 3,
+    "occurred_at": "2026-01-15T18:07:12.120Z",
+    "updated_at": "2026-01-15T18:07:19.844Z",
+    "occurrence_quality": "exact",
+    "category": "interaction",
+    "kind": "present",
+    "alert": "interaction_observed",
+    "stream": {"camera_id": "camera1", "zone_id": "motorcycle-zone", "object_class": "motorcycle", "sequence": 42, "config_rev": "0000000000a1"},
+    "description": {"status": "ready", "text": "A person approached the covered motorcycle before it departed.", "assessment": {"tamper_label": "possible", "tamper_probability": 0.42, "evidence": ["sustained proximity", "motorcycle departed"]}, "verifier": "supported"},
+    "clip": {"status": "ready", "playback_url": "/api/v1/events/Ly9jYW1lcmExL21vdG9yY3ljbGUjaW50ZXJhY3Rpb24tMQ/clip", "duration_seconds": 30.0, "partial": false},
+    "feedback": {"status": "needs_review", "latest_feedback_id": null}
+  },
+  "fsm_evidence": {
+    "quality": "captured",
+    "captured_at": "2026-01-15T18:07:12.120Z",
+    "bike": {"state": "absent", "ema": 0.041, "raw": 0.0, "sequence": 42, "smoother": {"kind": "ema", "alpha": 0.05}},
+    "person": {"state": "present", "ema": 0.78, "raw": 1.0, "sequence": 17, "smoother": {"kind": "time_aware_ema", "tau_seconds": 5.0}},
+    "shadow": {"state": "absent", "ema": 0.018, "baseline_ready": true, "episode_eligible": true, "smoother": {"kind": "asymmetric_ema", "attack_alpha": 0.3, "release_alpha": 0.05}},
+    "zone_spec_sha256": "abababababababababababababababababababababababababababababababab"
+  },
+  "interaction_evidence": {
+    "schema": "swift-edge-vision.interaction-evidence/v1",
+    "candidate": "person_bike_interaction",
+    "candidate_observed": true,
+    "decision": "interaction_observed",
+    "decision_basis": ["proximity", "temporal_relation", "bike_motion", "bike_departure"],
+    "episode": {"started_at": "2026-01-15T18:07:01.720Z", "decided_at": "2026-01-15T18:07:12.120Z", "duration_seconds": 10.4},
+    "proximity": {"observed": true, "minimum_normalized_gap": 0.03, "sample_count": 306},
+    "temporal": {"minimum_satisfied": true, "near_seconds": 10.4, "person_track_lost": true},
+    "local_bike_or_cover_change": {"observed": false, "class_before": "covered_motorcycle", "class_after": "covered_motorcycle", "minimum_iou": 0.83, "maximum_area_change": 0.04},
+    "motion_or_departure": {"motion_observed": true, "departed": true, "maximum_normalized_move": 0.41},
+    "supporting_only": {"minimum_posture_h_w": 1.2, "bent_observed": true},
+    "verifier": {"schema": "swift-edge-vision.interaction-verifier/v1", "status": "supported", "evidence": "A sustained departure is visible.", "likelihood": 0.42, "effect": "post_alert_annotation_only", "original_decision_unchanged": true}
+  },
+  "timeline": [
+    {"event_key": "Ly9jYW1lcmExL3BlcnNvbiNwcmVzZW50LTE3", "event_id": "//camera1/person#present-17", "occurred_at": "2026-01-15T18:06:57.001Z", "category": "presence", "label": "Person present"},
+    {"event_key": "Ly9jYW1lcmExL21vdG9yY3ljbGUjaW50ZXJhY3Rpb24tMQ", "event_id": "//camera1/motorcycle#interaction-1", "occurred_at": "2026-01-15T18:07:12.120Z", "category": "interaction", "label": "Interaction observed"}
+  ],
+  "feedback": null,
+  "raw_metadata_url": "/api/v1/events/Ly9jYW1lcmExL21vdG9yY3ljbGUjaW50ZXJhY3Rpb24tMQ/raw"
+}
