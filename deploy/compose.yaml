@@ -71,6 +71,9 @@ services:
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: "1883"
       MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-sev/camera}
+      # Class role, resolved against /app/labels.txt in the image. Empty
+      # means the default, the label "person". See .env.example.
+      CLASS_PERSON: ${CLASS_PERSON:-}
       TZ: ${TZ:-UTC}
     volumes:
       - ${MODELS_DIR:-./models}:/models:ro
@@ -101,12 +104,21 @@ services:
       # Unused while DETECTIONS_TRANSPORT=mqtt; the fallback transport.
       SSE_URL: http://detector:9090/api/detections/stream
       ZONES_PATH: /data/scene/zones.json
+      # Class roles, resolved against the label file mounted below. Empty
+      # means the default label name. See .env.example.
+      LABELS_PATH: /app/labels.txt
+      CLASS_PERSON: ${CLASS_PERSON:-}
+      CLASS_COVERED_MOTORCYCLE: ${CLASS_COVERED_MOTORCYCLE:-}
+      CLASS_UNCOVERED_MOTORCYCLE: ${CLASS_UNCOVERED_MOTORCYCLE:-}
+      CLASS_OCCLUDERS: ${CLASS_OCCLUDERS:-}
       NTFY_BASE_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       EVENTS_LISTEN: 0.0.0.0:9093
       TZ: ${TZ:-UTC}
     volumes:
       - ${DATA_DIR:-./data}:/data
+      # The same label file the detector image is built with.
+      - ../detector/labels.txt:/app/labels.txt:ro
     ports:
       - "${PUBLISH_ADDR:-127.0.0.1}:${NOTIFIER_PORT:-9093}:9093"   # event feed, history, /metrics (no auth)
     mem_limit: 512m

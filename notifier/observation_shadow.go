@@ -293,6 +293,7 @@ type motorcycleObservationRuntime struct {
 func newMotorcycleObservationRuntime(
 	log *slog.Logger,
 	mode string,
+	classes classMapping,
 	diagnostics *observationDiagnostics,
 	metrics *notifierMetrics,
 	authoritySink dwellfsm.MachineSink,
@@ -310,7 +311,7 @@ func newMotorcycleObservationRuntime(
 	if now == nil {
 		now = time.Now
 	}
-	classifierConfig := observationclassifier.DefaultConfig()
+	classifierConfig := classes.observationConfig()
 	discard := dwellfsm.MachineSinkFunc(func(dwellfsm.Event) {})
 	legacy, err := dwellfsm.New(
 		presence.BikeConfig(), discard, now, dwellfsm.WithStreamID(bikeStreamID),

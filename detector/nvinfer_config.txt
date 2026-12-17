@@ -7,6 +7,9 @@ gpu-id=0
 # Example label set (labels.txt): 0=covered_motorcycle, 1=uncovered_motorcycle,
 #   2=garbage_bin, 3=person, 4=bicycle, 5=car, 6=fire_hydrant, 7=truck, 8=bus,
 #   9=dog, 10=cat.
+# The [class-attrs-N] sections below are keyed by class id: rewrite them for a
+# model with another class order. Which class is the person or the motorcycle
+# is set separately (CLASS_PERSON and friends, see deploy/README.md).
 # Output tensor: [1, 300, 6] — 300 detection slots, each [x1, y1, x2, y2, confidence, class_id].
 # NMS-free: the one-to-one head makes clustering / NMS unnecessary.
 

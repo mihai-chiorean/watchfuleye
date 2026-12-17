@@ -49,11 +49,24 @@ Two guards hold state rather than react to bad input:
 | `MQTT_TOPIC_PREFIX` | `sev/camera` | Must match the detector's prefix. |
 | `MQTT_CLIENT_ID` | `sev-notifier` | Broker session identity. |
 | `ZONES_PATH` | `/data/scene/zones.json` | Zone file shared with the detector. |
+| `CLASS_PERSON` | `person`; id `3` without `LABELS_PATH` | The model's person class, as a label name or a class id. |
+| `CLASS_COVERED_MOTORCYCLE` | `covered_motorcycle`; id `0` without `LABELS_PATH` | The class for a motorcycle under a cover, or `none`. |
+| `CLASS_UNCOVERED_MOTORCYCLE` | `uncovered_motorcycle`; id `1` without `LABELS_PATH` | The class for a motorcycle without a cover, or `none`. Both motorcycle classes feed the bike machine; at least one is required. |
+| `CLASS_OCCLUDERS` | `person,bicycle,car,truck,bus`; ids `3,4,5,7,8` without `LABELS_PATH` | Comma-separated classes that can hide the motorcycle. Used only by `MOTORCYCLE_OBSERVATION_MODE`. |
+| `LABELS_PATH` | unset; compose sets `/app/labels.txt` | The model's label file: one name per line, in class-id order. Needed for label names, and used to range-check class ids. |
 | `EVENTS_LISTEN` | `127.0.0.1:9093` | Local event API: live SSE feed, history, `/metrics`. |
 | `EVENTS_HISTORY_PATH` | `/data/notifier/events.jsonl` | Durable event history. |
 | `STATE_CHECKPOINT_PATH` | `/data/notifier/state-v1.json` | Restart checkpoint for the machines. |
 | `FEED_DOWN_AFTER` | `30` | Seconds without frames before `camera_down`. |
 | `NOTIFIER_DEBUG` | unset | `1` for debug logs. |
+
+The `CLASS_*` values map the notifier's roles to the detector model's classes;
+see [Class mapping](../deploy/README.md#class-mapping) for the values for a
+stock COCO-80 model. The notifier exits at startup, logging
+`invalid class mapping`, if a value does not resolve or two roles share a
+class. The `sev_notifier_detector_confidence_floor` metric mirrors the
+thresholds of the shipped `nvinfer_config.txt`, so it is exported only with
+the default mapping.
 
 ### Optional features, all off by default
 

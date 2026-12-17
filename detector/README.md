@@ -68,10 +68,11 @@ The repository ships no weights.
    [`deploy/README.md`](../deploy/README.md#setup) has the full commands and
    a way to try a stock model without editing the files below.
 2. Edit `labels.txt`: one class name per line, in the model's class-id order.
-   The order must match the model, or every label will be wrong. Keep
-   `covered_motorcycle` at id 0, `uncovered_motorcycle` at id 1 and `person`
-   at id 3: the notifier hard-codes those three ids (`notifier/main.go`), so a
-   model with a different class order needs a matching notifier change.
+   The order must match the model, or every label will be wrong. If the
+   model's person or motorcycle classes have other names or ids than the
+   default label set (`person`, `covered_motorcycle`, `uncovered_motorcycle`),
+   set the class mapping: see
+   [Class mapping](../deploy/README.md#class-mapping).
 3. In `nvinfer_config.txt`, set `num-detected-classes` and `infer-dims` to
    match the model. Adjust the per-class thresholds (`[class-attrs-N]`) to
    suit your classes.
@@ -100,6 +101,8 @@ steps.
 | `--streams-path` (flag) | `/app/streams.json` | Stream list, used when `RTSP_URL` is unset. The checked-in file points at `rtsp://go2rtc:8554/camera?video`. |
 | `ONNX_PATH` | `/models/model.onnx` | Model read by `build-engine.sh`. Set it in the container environment (the compose file does), not in `detector.env`. |
 | `SCENE_ZONES_PATH` | `/app/scene-zones/example.json` in the image; compose sets `/data/scene/zones.json` | Zone spec (`swift-edge-vision.zone-spec/v1`). Replace it with your camera's polygons and landmark templates; see [`deploy/README.md`](../deploy/README.md). A missing or invalid file stops the detector at startup. |
+| `CLASS_PERSON` | `person`; id `3` without a label file | The model's person class, as a label name or a class id. It selects the tracks counted by the person-tracks metric. A name missing from the label file or an id outside it stops the detector at startup. A stock COCO-80 label file needs no setting (`person` is id 0). |
+| `LABELS_PATH` | `/app/labels.txt` | Label file used to resolve `CLASS_PERSON`: one name per line, in class-id order. Keep it the same file as `labelfile-path` in `nvinfer_config.txt`. If set, the file must be readable. |
 | `IMAGE_QUALITY_PROFILE_PATH` | `/data/scene/image-quality.json` | Optional image-quality profile. Without one, quality decisions are inhibited. |
 | `DETECTIONS_MQTT` | `0` | Set to `1` to publish each frame to MQTT as well as SSE. |
 | `MQTT_BROKER_HOST` / `MQTT_BROKER_PORT` | `127.0.0.1` / `1883` | Broker. |
@@ -147,6 +150,7 @@ The detector listens on port 9090:
 ## Tests
 
 The Swift Testing suite (`Tests/DetectorTests`) covers `DetectorCore`: the
+class mapping, the
 scene checker, the zone types, the watchdogs and the global-change guard are plain
 Swift with no GStreamer dependency. `swift test` still builds every target in
 the package, including the `CGStreamer` C shim, so run it inside the

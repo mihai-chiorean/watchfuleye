@@ -14,7 +14,7 @@ func newTestObservationRuntime(t *testing.T, mode string, diagnostics *observati
 	t.Helper()
 	events := &[]dwellfsm.Event{}
 	runtime, authoritative, err := newMotorcycleObservationRuntime(
-		discardLog(), mode, diagnostics, metrics,
+		discardLog(), mode, defaultClassMapping(), diagnostics, metrics,
 		dwellfsm.MachineSinkFunc(func(event dwellfsm.Event) { *events = append(*events, event) }),
 		time.Now,
 	)
@@ -79,7 +79,7 @@ func TestObservationDiagnosticsEnrichHistoryMetadataWithoutRawEvidence(t *testin
 }
 
 func TestInvalidExplicitObservationModeReturnsStartupError(t *testing.T) {
-	if _, _, err := newMotorcycleObservationRuntime(discardLog(), "typo", &observationDiagnostics{}, &notifierMetrics{}, dwellfsm.MachineSinkFunc(func(dwellfsm.Event) {}), time.Now); err == nil {
+	if _, _, err := newMotorcycleObservationRuntime(discardLog(), "typo", defaultClassMapping(), &observationDiagnostics{}, &notifierMetrics{}, dwellfsm.MachineSinkFunc(func(dwellfsm.Event) {}), time.Now); err == nil {
 		t.Fatal("unknown mode must fail closed")
 	}
 	newTestObservationRuntime(t, motorcycleObservationModeActive, &observationDiagnostics{}, &notifierMetrics{})

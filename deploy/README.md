@@ -209,11 +209,10 @@ needs no changes to `labels.txt` or `nvinfer_config.txt`: the overlay mounts
    NVIDIA's clip contains B-frames: the relay serves it, but the detector
    stays at `deepstream_fps 0`. IP cameras normally send no B-frames. An
    H.264 MP4 of your own works too, re-encoded the same way.
-4. Build the engine (step 5 above), then start everything except the
-   notifier:
+4. Build the engine (step 5 above), then start the stack with the overlay:
 
    ```sh
-   docker compose -f compose.yaml -f compose.sample.yaml up -d go2rtc mosquitto detector
+   docker compose -f compose.yaml -f compose.sample.yaml up -d
    ```
 
 5. Check the relay first, then the detector as in step 6:
@@ -227,10 +226,10 @@ needs no changes to `labels.txt` or `nvinfer_config.txt`: the overlay mounts
    road traffic, so the detections are mostly `car` and `person`. `/healthz`
    stays `"degraded"`: the example zone file's landmarks are synthetic.
 
-The notifier is left out because its rules are written for the class ids of
-the shipped label set (`covered_motorcycle` 0, `uncovered_motorcycle` 1,
-`person` 3). COCO numbers its classes differently (`person` is 0), so its
-alerts would be meaningless on this model.
+The overlay also gives the notifier the COCO label file and maps the roles
+for it (`motorcycle` is the uncovered motorcycle; there is no covered class),
+as described under [Class mapping](#class-mapping). The sample clip has no
+motorcycle parked in the example zones, so expect no alerts from it.
 
 To stop: `docker compose -f compose.yaml -f compose.sample.yaml down`.
 
@@ -249,6 +248,46 @@ running another GPU workload at the same time:
 | Relay, broker and notifier at idle | | | about 35 MB together |
 
 `docker builder prune` frees the build cache once the images are built.
+
+## Class mapping
+
+The alerts are about three roles: a person, a motorcycle under a cover and a
+motorcycle without one. Which of the model's classes plays each role is
+configuration, set in `.env`:
+
+| Variable | Default | Stock COCO-80 model | Read by |
+|---|---|---|---|
+| `CLASS_PERSON` | `person` (id 3) | `person` (id 0) | detector, notifier |
+| `CLASS_COVERED_MOTORCYCLE` | `covered_motorcycle` (id 0) | `none` | notifier |
+| `CLASS_UNCOVERED_MOTORCYCLE` | `uncovered_motorcycle` (id 1) | `motorcycle` (id 3) | notifier |
+| `CLASS_OCCLUDERS` | `person,bicycle,car,truck,bus` (ids 3,4,5,7,8) | the same names (ids 0,1,2,7,5) | notifier |
+
+Each value is a label name or a class id. Names are looked up in the model's
+label file, [`../detector/labels.txt`](../detector/labels.txt): the detector
+image contains it, and `compose.yaml` mounts the same file into the notifier.
+With the default 11-class label set, leave all four unset.
+
+For a model with other classes, replace `labels.txt` with the model's own
+label file (one name per line, in class-id order), rebuild the detector image
+and set the roles that are named differently. A stock COCO-80 export needs
+two lines in `.env`:
+
+```sh
+CLASS_COVERED_MOTORCYCLE=none
+CLASS_UNCOVERED_MOTORCYCLE=motorcycle
+```
+
+`none` is accepted for either motorcycle role, not for both. Both services
+check the mapping at startup and exit with a message naming the variable when
+a name is not in the label file, an id is outside it, a name appears twice in
+it, or two roles resolve to the same class. For the detector the message is
+in its log file (see [Where to look](#where-to-look)); for the notifier it is
+in `docker compose logs notifier`.
+
+The per-class confidence thresholds in
+[`../detector/nvinfer_config.txt`](../detector/nvinfer_config.txt)
+(`[class-attrs-N]`) and `num-detected-classes` are keyed by class id and are
+not covered by these variables. Edit them for your model.
 
 ## Zones for a real camera
 
