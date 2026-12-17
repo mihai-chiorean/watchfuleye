@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // historyMigratedSuffix marks the frozen legacy log after a successful import.

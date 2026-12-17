@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // newSQLiteTestStore opens a store in a temp dir with the writer goroutine

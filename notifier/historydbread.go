@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // historyEventColumns is the served projection of an events row.

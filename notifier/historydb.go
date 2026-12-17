@@ -39,8 +39,8 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 
 	// Registers the "sqlite3" driver; builds with CGO_ENABLED=0.
 	_ "github.com/ncruces/go-sqlite3/driver"

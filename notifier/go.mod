@@ -1,4 +1,4 @@
-module github.com/mihai-chiorean/deepstream-swift-detector/notifier
+module github.com/mihai-chiorean/watchfuleye/notifier
 
 go 1.26
 

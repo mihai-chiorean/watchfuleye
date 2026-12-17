@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // newTestStore returns a running eventStore backed by a temp JSONL file. The

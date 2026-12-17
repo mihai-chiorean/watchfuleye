@@ -14,9 +14,9 @@ import (
 
 	"github.com/mihai-chiorean/dwellfsm"
 	ntfysink "github.com/mihai-chiorean/dwellfsm/sinks/ntfy"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
-	observationclassifier "github.com/mihai-chiorean/deepstream-swift-detector/notifier/observation"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartstate"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
+	observationclassifier "github.com/mihai-chiorean/watchfuleye/notifier/observation"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartstate"
 )
 
 const zoneSpecSchema = "swift-edge-vision.zone-spec/v1"

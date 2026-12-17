@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/presence"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/presence"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 func mobileHistoryMux(api *historyV2API) *http.ServeMux {
