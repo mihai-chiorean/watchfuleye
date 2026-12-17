@@ -1,0 +1,10 @@
+# Python dependencies of the TensorRT Edge-LLM server (experimental.server),
+# which runs from the engine bundle's runtime/python. Copied from the fork's
+# requirements-server.txt at tag fork-main-0.11.1-2026-11-03-qwen (17ec7c6f);
+# keep in step when the bundle's fork commit moves.
+fastapi==0.139.2
+uvicorn==0.51.0
+huggingface-hub==1.33.0  # the fork allows >=1.5.0,<2.0; pinned here
+av==17.1.0
+numpy==2.2.6
+python-multipart==0.0.32

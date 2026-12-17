@@ -8,3 +8,6 @@ deploy/data/
 *.engine
 *.etlt
 *.pt
+__pycache__/
+deploy/describe-engine/
+deploy/recordings/

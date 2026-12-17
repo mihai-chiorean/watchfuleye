@@ -145,6 +145,41 @@ services:
       - "${PUBLISH_ADDR:-127.0.0.1}:${NOTIFIER_PORT:-9093}:9093"   # event feed, history, /metrics (no auth)
     mem_limit: 512m
 
+  # Optional alert descriptions (profile "descriptions"; see README.md,
+  # "Descriptions"). Off by default. A small vision-language model watches
+  # each alert's clip and writes one or two sentences into the event history.
+  # Needs the "recording" profile too, and an engine bundle on the host.
+  describe:
+    <<: *common
+    profiles: [descriptions]
+    build:
+      context: ../describe
+    image: swift-edge-vision/describe:local
+    devices:
+      - nvidia.com/gpu=all
+    depends_on: [notifier]
+    environment:
+      DESCRIBE_NOTIFIER_URL: http://notifier:9093
+      DESCRIBE_MEDIAMTX_URL: http://recorder:9996
+      DESCRIBE_MEDIAMTX_PATH: camera
+      # The worker waits for a moment with no person in view before it
+      # extracts frames, so it does not take CPU from the detector.
+      DESCRIBE_GATE_METRICS_URL: http://detector:9090/metrics
+      DESCRIBE_ZONE_SPEC_PATH: /data/scene/zones.json
+      DESCRIBE_MONITORED_OBJECT: ${DESCRIBE_MONITORED_OBJECT:-the parked motorcycle}
+      # Empty means unpinned. See README.md, "Descriptions".
+      TRT_EDGE_LLM_QWEN35_MANIFEST_SHA256: ${DESCRIBE_ENGINE_MANIFEST_SHA256:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+      - ${DESCRIBE_ENGINE_DIR:-./describe-engine}:/models/engine:ro
+    # 5.5 GiB of memory plus a 2 GiB swap ceiling: the scope the Qwen3.5-4B
+    # bundle was measured under. oom_score_adj 500 is above the detector's
+    # 300, so under memory pressure this container goes first.
+    mem_limit: 5632m
+    memswap_limit: 7680m
+    oom_score_adj: 500
+
 networks:
   edge: {}
 

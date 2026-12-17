@@ -12,6 +12,7 @@ camera --RTSP--> go2rtc --RTSP--> detector --MQTT--> mosquitto --MQTT--> notifie
 | `mosquitto` | MQTT broker for detections. Reachable only inside the compose network. | none |
 | `detector` | Swift + DeepStream + TensorRT detector, built from `../detector`. | `9090` |
 | `notifier` | Go alert state machines, built from `../notifier`. Sends ntfy pushes. | `9093` |
+| `describe` | Optional, off by default. A small vision-language model writes a description of each alert, built from `../describe`. See [Descriptions](#descriptions). | none |
 | `recorder` | Optional, off by default. MediaMTX keeps a rolling recording of the relay's stream and serves clips from it. See [Recording and clips](#recording-and-clips). | `9996` |
 
 ## Prerequisites
@@ -448,6 +449,90 @@ notifier's pinning code is covered by its unit tests (`go test ./...` in
 `../notifier`); an alert pinning a clip from end to end was not run on this
 compose stack.
 
+## Descriptions
+
+This part is optional and off by default. With it on, a small
+vision-language model (Qwen3.5-4B on TensorRT Edge-LLM) looks at each alert's
+clip and writes one or two sentences into the event history. For an
+interaction alert it also records whether the clip showed contact with the
+monitored object. Details: [`../describe/README.md`](../describe/README.md).
+
+Descriptions come after the alert. They never delay or cancel a notification,
+and they can be wrong.
+
+What you need first:
+
+- **The recorder.** The service reads each alert's clip from it, so turn on
+  [Recording and clips](#recording-and-clips) as well.
+- **JetPack 7.2.1 on a Jetson Orin.** The image installs TensorRT
+  10.16.2.10 and CUDA 13.2 to match it.
+- **An engine bundle** in `DESCRIBE_ENGINE_DIR` (default `./describe-engine`).
+  The engines are not in the image. The layout of the directory, and how to
+  build one, are in [`../describe/README.md`](../describe/README.md#the-engine-bundle).
+  An engine only loads on the GPU architecture and TensorRT version it was
+  built for.
+
+  A prebuilt bundle for the Orin Nano is not published yet; until it is, build
+  one as described in [`../describe/README.md`](../describe/README.md).
+
+To turn it on, set both profiles in `.env`, then build and start:
+
+```sh
+COMPOSE_PROFILES=recording,descriptions
+```
+
+```sh
+docker compose build describe
+docker compose up -d
+```
+
+Check it:
+
+```sh
+docker compose logs describe | grep -E 'backend=|starting describe_worker'
+# [describe] backend=trt-edge-llm-qwen35 engine=/models/engine manifest=unpinned
+# [describe] starting describe_worker
+
+# alerts still waiting for a description
+curl -s 'localhost:9093/api/events/pending-description'
+
+# described alerts carry "description" and "desc_model" in the history
+curl -s 'localhost:9093/api/events/history?limit=10'
+```
+
+The worker's log is `data/log/describe.log`; the model server's log is
+`data/log/describe-trt-edge-llm-server.log`.
+
+What to know before you turn it on:
+
+- **Memory.** The container is capped at 5.5 GiB of memory plus 2 GiB of
+  swap, the scope the bundle was measured under. On the author's Orin Nano
+  8 GB, at 25 W with the detector running, the model held about 3.2 GiB of
+  GPU memory and about 0.95 GiB of process memory, and the board's available
+  memory did not fall below about 1.9 GiB. Do not build a detector engine
+  while it runs.
+- **It goes first.** Its `oom_score_adj` is 500, above the detector's 300. If
+  the board runs out of memory, the kernel stops this container before the
+  detector.
+- **Speed.** One alert took about 4 seconds on that board (8 frames). An
+  uncertain interaction verdict is run a second time with 16 frames.
+- **It waits for a quiet scene.** Frame extraction is a CPU burst, so the
+  worker waits until the detector sees no person, for at most two minutes.
+- **Zone names.** The crop follows the zones `motorcycle_zone` and
+  `motorcycle_buffer_zone` in your zone file. Without them the model sees the
+  full frame, which gave worse answers.
+- **Privacy.** Clips stay on the board. The model server listens on loopback
+  inside the container, and nothing is sent to a cloud service.
+
+What was run for this guide, on an Orin Nano with the Qwen3.5-4B bundle: the
+image builds from this repository (6.9 GB); the container starts, the model
+server is ready about 15 seconds later, and its warm-up request is answered in
+1.2 seconds, with the container at 3.1 GiB. It was started on its own, without
+the notifier and recorder, so a description of a real alert was not produced
+on this compose stack. The worker's unit tests pass (see
+[`../describe/README.md`](../describe/README.md#tests)); the other
+measurements above come from the deployment this code was taken from.
+
 ## Where to look
 
 | What | How |
@@ -461,6 +546,7 @@ compose stack.
 | Why the detector restarts | `docker compose ps` shows `Restarting (78)` for a configuration error (no engine, no model) and `Restarting (99)` after a watchdog exit. `docker compose logs detector` has the entrypoint's message. |
 | Detector logs | The detector redirects its stdout and stderr to `/var/cache/detector/detector.log`, which is `engine-cache/detector.log` on the host: `tail -f engine-cache/detector.log`, or `docker compose exec detector tail -f /var/cache/detector/detector.log`. `docker compose logs detector` only shows the entrypoint's messages from before the process starts, such as a missing engine. |
 | Notifier logs | `docker compose logs -f notifier` |
+| Descriptions (optional) | `docker compose logs -f describe`; `data/log/describe.log` |
 | Recorder (optional) | `docker compose logs -f recorder`; `curl -s 'localhost:9996/list?path=camera'` lists the recorded time ranges. |
 
 To reach these ports from another machine, set `PUBLISH_ADDR=0.0.0.0` in
