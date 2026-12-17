@@ -56,7 +56,8 @@ The bundle carries its own runtime on purpose. The plugin, the Python binding
 and the server source must come from the same fork commit as the engines, so
 the image supplies only the Python venv, TensorRT and CUDA around them.
 
-TODO(owner): Hugging Face link for the prebuilt Orin Nano bundle.
+A prebuilt bundle for the Orin Nano is not published yet; until it is, build
+one as described below.
 
 **An engine only loads where it was built for.** A TensorRT engine is tied to
 the GPU architecture and the TensorRT version. The bundle described here is

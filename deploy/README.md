@@ -472,7 +472,8 @@ What you need first:
   An engine only loads on the GPU architecture and TensorRT version it was
   built for.
 
-  TODO(owner): Hugging Face link for the prebuilt Orin Nano bundle.
+  A prebuilt bundle for the Orin Nano is not published yet; until it is, build
+  one as described in [`../describe/README.md`](../describe/README.md).
 
 To turn it on, set both profiles in `.env`, then build and start:
 
