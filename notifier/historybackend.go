@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // History backend selector values (EVENTS_HISTORY_BACKEND).

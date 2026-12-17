@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartcheckpoint"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartstate"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/temporal"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartcheckpoint"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartstate"
+	"github.com/mihai-chiorean/watchfuleye/notifier/temporal"
 )
 
 const (

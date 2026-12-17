@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 func TestInteractionVerifierRequestValidation(t *testing.T) {

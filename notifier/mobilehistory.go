@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/presence"
+	"github.com/mihai-chiorean/watchfuleye/notifier/presence"
 )
 
 const (

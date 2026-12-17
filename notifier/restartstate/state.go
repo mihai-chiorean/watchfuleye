@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/observation"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
+	"github.com/mihai-chiorean/watchfuleye/notifier/observation"
 )
 
 type ZoneSpecAck struct {

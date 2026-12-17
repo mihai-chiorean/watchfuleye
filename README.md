@@ -1,4 +1,4 @@
-# deepstream-swift-detector
+# watchfuleye
 
 A Swift host process for a DeepStream/TensorRT edge-vision pipeline on NVIDIA
 Jetson Orin. NVIDIA's stack moves the pixels: hardware decode, TensorRT
@@ -172,7 +172,7 @@ October 2026 the detector runs on stock JetPack.
 ## Earlier version
 
 The April 2026 proof of concept (JetPack 6, DeepStream 7.1, cross-compiled
-Swift) is tagged [`april-2026`](https://github.com/mihai-chiorean/deepstream-swift-detector/tree/april-2026).
+Swift) is tagged [`april-2026`](https://github.com/mihai-chiorean/watchfuleye/tree/april-2026).
 
 ## License
 

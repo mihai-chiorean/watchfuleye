@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/presence"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartcheckpoint"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartstate"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
+	"github.com/mihai-chiorean/watchfuleye/notifier/presence"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartcheckpoint"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartstate"
 )
 
 var replayEpoch = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)

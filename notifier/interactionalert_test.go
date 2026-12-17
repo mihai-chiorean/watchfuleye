@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
-	observationclassifier "github.com/mihai-chiorean/deepstream-swift-detector/notifier/observation"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
+	observationclassifier "github.com/mihai-chiorean/watchfuleye/notifier/observation"
 )
 
 func TestInteractionDispatchCarriesVersionedEvidence(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	observationclassifier "github.com/mihai-chiorean/deepstream-swift-detector/notifier/observation"
+	observationclassifier "github.com/mihai-chiorean/watchfuleye/notifier/observation"
 )
 
 const pendingMetricsRefreshInterval = 30 * time.Second

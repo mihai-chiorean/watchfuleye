@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/mihai-chiorean/dwellfsm"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
 )
 
 // drainHub subscribes to the hub and collects every fanned-out event on a

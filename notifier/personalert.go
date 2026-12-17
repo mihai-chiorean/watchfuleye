@@ -24,8 +24,8 @@ import (
 
 	"github.com/mihai-chiorean/dwellfsm"
 	ntfysink "github.com/mihai-chiorean/dwellfsm/sinks/ntfy"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/eventfeed"
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/restartstate"
+	"github.com/mihai-chiorean/watchfuleye/notifier/eventfeed"
+	"github.com/mihai-chiorean/watchfuleye/notifier/restartstate"
 )
 
 // personAlertKind is the wire kind carried by the synthetic PERSON_AT_BIKE

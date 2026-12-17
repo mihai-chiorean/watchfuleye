@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 const historyDBSchemaV1 = `

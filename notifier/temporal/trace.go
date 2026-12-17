@@ -17,7 +17,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/interaction"
+	"github.com/mihai-chiorean/watchfuleye/notifier/interaction"
 )
 
 const (

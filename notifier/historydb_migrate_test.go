@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mihai-chiorean/deepstream-swift-detector/notifier/protocol"
+	"github.com/mihai-chiorean/watchfuleye/notifier/protocol"
 )
 
 // importFixture builds the import golden fixture: originals, a pin amendment,
