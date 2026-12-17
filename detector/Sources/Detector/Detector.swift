@@ -208,6 +208,11 @@ struct Detector: AsyncParsableCommand {
             Task { await publisher.run() }
         }
 
+        let sceneFrameEndpoint = SceneFrameBridge.makeEndpoint(
+            environment: ProcessInfo.processInfo.environment,
+            logger: logger
+        )
+
         let httpTask = Task {
             do {
                 try await startHTTPServer(
@@ -217,6 +222,7 @@ struct Detector: AsyncParsableCommand {
                     sceneZonesStore: sceneZonesStore,
                     sceneValidityChecker: sceneValidityChecker,
                     imageQualityMonitor: imageQualityMonitor,
+                    sceneFrameEndpoint: sceneFrameEndpoint,
                     port: port
                 )
             } catch {

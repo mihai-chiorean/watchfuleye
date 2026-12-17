@@ -85,6 +85,18 @@ it:
   each push.
 - **History v2 / mobile API** (`HISTORY_V2_ENABLED=1`, `HISTORY_V2_TOKEN`) and
   the SQLite history backend (`EVENTS_HISTORY_BACKEND=sqlite`).
+- **Scene-registrar status** (`registration.go`, `zonenudge.go`): the consumer
+  side of a scene registrar, a separate service that re-registers the zones
+  after the camera moves. That service is not published yet, so nothing ever
+  arrives and this stays idle. With `DETECTIONS_TRANSPORT=mqtt` the notifier
+  subscribes to the retained topic `<MQTT_TOPIC_PREFIX>/state/registration`,
+  serves the latest document on `GET /api/registration/status` and exports
+  `sev_notifier_registration_*` metrics. When a status names a new zone spec,
+  the zones are reloaded at once instead of at the next 30-second poll. It
+  sends pushes only with `REGISTRATION_PUSH_ENABLED=1` and a status whose
+  `mode` is `active`. `REGISTRATION_STALE_AFTER` (default `1h`) and
+  `REGISTRATION_PUSH_STATE_PATH` (default
+  `/data/notifier/registration-push-v1.json`) tune it.
 - **Description endpoints** (`/api/events/.../description`): a work queue for
   an external clip-description service. They're passive and receive whatever
   gets written to them.

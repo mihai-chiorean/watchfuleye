@@ -1,7 +1,9 @@
 // HTTPServer.swift
 // Plain HTTP/1.1 API on port 9090: metrics, health/readiness, zone status and
-// reload, the SSE detection stream and VLM descriptions. Video is served by
-// go2rtc, not by the detector.
+// reload, the SSE detection stream, VLM descriptions and an on-request
+// full-resolution frame (GET /api/v1/scene/frame.jpg; bearer token
+// SCENE_FRAME_TOKEN, 404 when unset). Video is served by go2rtc, not by the
+// detector.
 
 import DetectorCore
 import Hummingbird
@@ -138,7 +140,8 @@ func buildRouter(
     vlmClient: VLMClient,
     sceneZonesStore: SceneZonesStore,
     sceneValidityChecker: SceneValidityChecker,
-    imageQualityMonitor: ImageQualityMonitor
+    imageQualityMonitor: ImageQualityMonitor,
+    sceneFrameEndpoint: SceneFrameEndpoint
 ) -> Router<BasicRequestContext> {
 
     let router = Router(context: BasicRequestContext.self)
@@ -330,6 +333,26 @@ func buildRouter(
         return Response(status: .ok, headers: headers, body: body)
     }
 
+    // One full-resolution frame on request. Auth, status codes and headers
+    // live in SceneFrameEndpoint (DetectorCore, unit-tested). The streaming
+    // thread copies a frame only while a request is pending.
+    router.get("api/v1/scene/frame.jpg") { request, _ async -> Response in
+        let result = await sceneFrameEndpoint.respond(
+            authorization: request.headers[.authorization]
+        )
+        var headers = HTTPFields()
+        for (name, value) in result.headers {
+            if let fieldName = HTTPField.Name(name) {
+                headers[fieldName] = value
+            }
+        }
+        return Response(
+            status: HTTPResponse.Status(code: result.status),
+            headers: headers,
+            body: ResponseBody(byteBuffer: ByteBuffer(bytes: result.body))
+        )
+    }
+
     router.get("api/vlm_descriptions") { _, _ -> Response in
         let descriptions = await vlmClient.getRecentDescriptions()
         let encoder = JSONEncoder()
@@ -379,6 +402,7 @@ func startHTTPServer(
     sceneZonesStore: SceneZonesStore,
     sceneValidityChecker: SceneValidityChecker,
     imageQualityMonitor: ImageQualityMonitor,
+    sceneFrameEndpoint: SceneFrameEndpoint,
     port: Int = 9090
 ) async throws {
     var logger = Logger(label: "detector.http")
@@ -390,7 +414,8 @@ func startHTTPServer(
         vlmClient: vlmClient,
         sceneZonesStore: sceneZonesStore,
         sceneValidityChecker: sceneValidityChecker,
-        imageQualityMonitor: imageQualityMonitor
+        imageQualityMonitor: imageQualityMonitor,
+        sceneFrameEndpoint: sceneFrameEndpoint
     )
 
     // Plain HTTP/1.1 without TLS: the detector serves a trusted LAN only.

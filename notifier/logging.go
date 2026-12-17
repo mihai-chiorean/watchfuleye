@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -102,4 +103,14 @@ func (w *nonBlockingLogWriter) droppedCount() uint64 {
 
 func (w *nonBlockingLogWriter) writeErrorCount() uint64 {
 	return w.writeErrors.Load()
+}
+
+// secretPresence stands in for a secret value in logs: whether it is set and
+// its length, never the value or a hash of it (an ntfy topic is short enough
+// that a hash prefix could be brute-forced).
+func secretPresence(v string) string {
+	if v == "" {
+		return "unset"
+	}
+	return "set(len=" + strconv.Itoa(len(v)) + ")"
 }

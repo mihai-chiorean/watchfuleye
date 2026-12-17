@@ -187,30 +187,9 @@ public actor SceneValidityChecker {
     static let defaultRecheckDelay: Duration = .seconds(15)
     static let defaultMaximumRecheckAttempts = 2
 
-    private struct Template: Sendable {
-        let name: String
-        let variantID: String
-        let sourceX: Double
-        let sourceY: Double
-        let width: Int
-        let height: Int
-        let anchorX: Double
-        let anchorY: Double
-        let pixels: [UInt8]
-        let mean: Double
-        let centeredEnergy: Double
-        let nccMin: Double
-        let searchRadiusPx: Double
-    }
-
-    private struct Match: Sendable {
-        let name: String
-        let sourceX: Double
-        let sourceY: Double
-        let matchedX: Double
-        let matchedY: Double
-        let score: Double
-    }
+    private typealias Template = LandmarkMatcher.Template
+    private typealias Match = LandmarkMatcher.Match
+    private typealias Similarity = LandmarkMatcher.Similarity
 
     private var zones: SceneZones
     private var templates: [Template]
@@ -234,7 +213,7 @@ public actor SceneValidityChecker {
 
     public init(zones: SceneZones) {
         self.zones = zones
-        self.templates = Self.makeTemplates(zones.spec)
+        self.templates = LandmarkMatcher.makeTemplates(zones.spec)
         self.current = SceneValiditySnapshot(
             level: .suspect,
             reason: "awaiting_landmark_sample",
@@ -304,7 +283,7 @@ public actor SceneValidityChecker {
     public func updateZoneSpec(_ updated: SceneZones) -> SceneValiditySnapshot {
         resetRapidRecheckEpisode()
         zones = updated
-        templates = Self.makeTemplates(updated.spec)
+        templates = LandmarkMatcher.makeTemplates(updated.spec)
         displacementStreak = 0
         recoveryCandidate = nil
         recoveryStreak = 0
@@ -353,10 +332,10 @@ public actor SceneValidityChecker {
         let xScale = Double(frame.width) / Double(zones.spec.frameSize[0])
         let yScale = Double(frame.height) / Double(zones.spec.frameSize[1])
         let variantMatches = templates.compactMap {
-            Self.match(template: $0, in: frame, xScale: xScale, yScale: yScale)
+            LandmarkMatcher.match(template: $0, in: frame, xScale: xScale, yScale: yScale)
         }
         let rawMatches = zones.spec.calibrationLandmarks.compactMap { landmark in
-            Self.bestAppearanceMatch(variantMatches.filter { $0.match.name == landmark.name })
+            LandmarkMatcher.bestAppearanceMatch(variantMatches.filter { $0.match.name == landmark.name })
         }
         let confident = rawMatches
             .filter { $0.match.score >= $0.template.nccMin }
@@ -390,7 +369,7 @@ public actor SceneValidityChecker {
         } ?? ordinaryResidualLimit
         let finalResidualLimitTap = max(0.75, admittedResidualLimit * min(xScale, yScale))
         let hypothesisResidualLimitTap = max(1.5, finalResidualLimitTap * 1.5)
-        guard let robust = Self.fitRobustSimilarity(
+        guard let robust = LandmarkMatcher.fitRobustSimilarity(
             confident,
             hypothesisResidualLimit: hypothesisResidualLimitTap,
             finalResidualLimit: finalResidualLimitTap
@@ -897,213 +876,6 @@ public actor SceneValidityChecker {
         }
     }
 
-    private static func makeTemplates(_ spec: ZoneSpec) -> [Template] {
-        func makeTemplate(
-            landmark: ZoneSpec.Landmark,
-            variantID: String,
-            size: [Int],
-            anchor: [Double],
-            grayBase64: String,
-            nccMin: Double
-        ) -> Template? {
-            guard let data = Data(base64Encoded: grayBase64) else { return nil }
-            let bytes = [UInt8](data)
-            let mean = bytes.reduce(0.0) { $0 + Double($1) } / Double(bytes.count)
-            let energy = bytes.reduce(0.0) {
-                let d = Double($1) - mean
-                return $0 + d * d
-            }
-            guard energy > 1 else { return nil }
-            return Template(
-                name: landmark.name,
-                variantID: variantID,
-                sourceX: Double(landmark.px[0]) * Double(spec.calibration.tapSize[0]) / Double(spec.frameSize[0]),
-                sourceY: Double(landmark.px[1]) * Double(spec.calibration.tapSize[1]) / Double(spec.frameSize[1]),
-                width: size[0],
-                height: size[1],
-                anchorX: anchor[0],
-                anchorY: anchor[1],
-                pixels: bytes,
-                mean: mean,
-                centeredEnergy: energy,
-                nccMin: nccMin,
-                searchRadiusPx: landmark.searchRadiusPx
-            )
-        }
-
-        return spec.calibrationLandmarks.flatMap { landmark in
-            var appearances: [Template] = []
-            if let primary = makeTemplate(
-                landmark: landmark,
-                variantID: "primary",
-                size: landmark.templateSize,
-                anchor: landmark.templateAnchor,
-                grayBase64: landmark.templateGrayBase64,
-                nccMin: landmark.nccMin
-            ) {
-                appearances.append(primary)
-            }
-            for variant in landmark.templateVariants ?? [] {
-                if let template = makeTemplate(
-                    landmark: landmark,
-                    variantID: variant.id,
-                    size: variant.templateSize,
-                    anchor: variant.templateAnchor,
-                    grayBase64: variant.templateGrayBase64,
-                    nccMin: variant.nccMin
-                ) {
-                    appearances.append(template)
-                }
-            }
-            return appearances
-        }
-    }
-
-    /// A passing variant beats a failing one, then the higher NCC score wins;
-    /// the variant id breaks ties.
-    private static func bestAppearanceMatch(
-        _ candidates: [(match: Match, template: Template)]
-    ) -> (match: Match, template: Template)? {
-        candidates.reduce(nil) { best, candidate in
-            guard let best else { return candidate }
-            let candidatePasses = candidate.match.score >= candidate.template.nccMin
-            let bestPasses = best.match.score >= best.template.nccMin
-            if candidatePasses != bestPasses {
-                return candidatePasses ? candidate : best
-            }
-            if candidate.match.score != best.match.score {
-                return candidate.match.score > best.match.score ? candidate : best
-            }
-            return candidate.template.variantID < best.template.variantID ? candidate : best
-        }
-    }
-
-    private static func match(
-        template: Template,
-        in frame: SceneLumaFrame,
-        xScale: Double,
-        yScale: Double
-    ) -> (match: Match, template: Template)? {
-        let referenceLeft = template.sourceX - template.anchorX
-        let referenceTop = template.sourceY - template.anchorY
-        guard let radiusX = checkedSearchRadius(template.searchRadiusPx * xScale),
-              let radiusY = checkedSearchRadius(template.searchRadiusPx * yScale) else {
-            return nil
-        }
-        let minX = max(0, Int(floor(referenceLeft)) - radiusX)
-        let maxX = min(frame.width - template.width, Int(ceil(referenceLeft)) + radiusX)
-        let minY = max(0, Int(floor(referenceTop)) - radiusY)
-        let maxY = min(frame.height - template.height, Int(ceil(referenceTop)) + radiusY)
-        guard minX <= maxX, minY <= maxY else { return nil }
-
-        var bestScore = -2.0
-        var bestX = minX
-        var bestY = minY
-        for y in minY...maxY {
-            for x in minX...maxX {
-                let score = ncc(template: template, frame: frame, left: x, top: y)
-                if score > bestScore {
-                    bestScore = score
-                    bestX = x
-                    bestY = y
-                }
-            }
-        }
-
-        var subX = 0.0
-        var subY = 0.0
-        if bestX > minX, bestX < maxX {
-            subX = parabolicOffset(
-                left: ncc(template: template, frame: frame, left: bestX - 1, top: bestY),
-                center: bestScore,
-                right: ncc(template: template, frame: frame, left: bestX + 1, top: bestY)
-            )
-        }
-        if bestY > minY, bestY < maxY {
-            subY = parabolicOffset(
-                left: ncc(template: template, frame: frame, left: bestX, top: bestY - 1),
-                center: bestScore,
-                right: ncc(template: template, frame: frame, left: bestX, top: bestY + 1)
-            )
-        }
-        return (
-            Match(
-                name: template.name,
-                sourceX: template.sourceX,
-                sourceY: template.sourceY,
-                matchedX: Double(bestX) + template.anchorX + subX,
-                matchedY: Double(bestY) + template.anchorY + subY,
-                score: bestScore
-            ),
-            template
-        )
-    }
-
-    private static func checkedSearchRadius(_ value: Double) -> Int? {
-        guard value.isFinite, value >= 0, value <= SceneZones.maximumTapSearchRadius else {
-            return nil
-        }
-        return Int(value.rounded(.up))
-    }
-
-    private static func ncc(template: Template, frame: SceneLumaFrame, left: Int, top: Int) -> Double {
-        let count = template.width * template.height
-        var windowSum = 0.0
-        for y in 0..<template.height {
-            let row = (top + y) * frame.width + left
-            for x in 0..<template.width {
-                windowSum += Double(frame.pixels[row + x])
-            }
-        }
-        let windowMean = windowSum / Double(count)
-        var numerator = 0.0
-        var windowEnergy = 0.0
-        for y in 0..<template.height {
-            let row = (top + y) * frame.width + left
-            let templateRow = y * template.width
-            for x in 0..<template.width {
-                let a = Double(template.pixels[templateRow + x]) - template.mean
-                let b = Double(frame.pixels[row + x]) - windowMean
-                numerator += a * b
-                windowEnergy += b * b
-            }
-        }
-        let denominator = sqrt(template.centeredEnergy * windowEnergy)
-        return denominator > 1e-9 ? numerator / denominator : -1
-    }
-
-    private static func parabolicOffset(left: Double, center: Double, right: Double) -> Double {
-        let denominator = left - 2 * center + right
-        guard abs(denominator) > 1e-9 else { return 0 }
-        return min(1, max(-1, 0.5 * (left - right) / denominator))
-    }
-
-    private struct Similarity {
-        let tx: Double
-        let ty: Double
-        let rotationDegrees: Double
-        let scale: Double
-        let maxResidual: Double
-    }
-
-    private struct RobustSimilarity {
-        let matches: [Match]
-        let transform: Similarity
-    }
-
-    private static func transformed(
-        _ point: (Double, Double),
-        by transform: Similarity
-    ) -> (Double, Double) {
-        let radians = transform.rotationDegrees * .pi / 180
-        let a = transform.scale * cos(radians)
-        let b = transform.scale * sin(radians)
-        return (
-            a * point.0 - b * point.1 + transform.tx,
-            b * point.0 + a * point.1 + transform.ty
-        )
-    }
-
     private static func frameControlPoints(_ frameSize: [Int]) -> [(Double, Double)] {
         let width = Double(frameSize[0])
         let height = Double(frameSize[1])
@@ -1115,7 +887,7 @@ public actor SceneValidityChecker {
         frameSize: [Int]
     ) -> Double {
         frameControlPoints(frameSize).map { point in
-            let mapped = transformed(point, by: transform)
+            let mapped = LandmarkMatcher.transformed(point, by: transform)
             return hypot(mapped.0 - point.0, mapped.1 - point.1)
         }.max() ?? .infinity
     }
@@ -1126,113 +898,9 @@ public actor SceneValidityChecker {
         frameSize: [Int]
     ) -> Double {
         frameControlPoints(frameSize).map { point in
-            let left = transformed(point, by: lhs)
-            let right = transformed(point, by: rhs)
+            let left = LandmarkMatcher.transformed(point, by: lhs)
+            let right = LandmarkMatcher.transformed(point, by: rhs)
             return hypot(left.0 - right.0, left.1 - right.1)
         }.max() ?? .infinity
-    }
-
-    /// Tiny RANSAC for the bounded landmark set. Pair hypotheses let a coherent
-    /// rotation/scale win even when per-landmark translations differ, while a
-    /// repeated-texture false match is excluded before the final fit.
-    private static func fitRobustSimilarity(
-        _ matches: [Match],
-        hypothesisResidualLimit: Double,
-        finalResidualLimit: Double
-    ) -> RobustSimilarity? {
-        guard matches.count >= 2 else { return nil }
-        var best: RobustSimilarity?
-        for first in 0..<(matches.count - 1) {
-            for second in (first + 1)..<matches.count {
-                guard let hypothesis = fitSimilarity([matches[first], matches[second]]) else { continue }
-                let a = hypothesis.scale * cos(hypothesis.rotationDegrees * .pi / 180)
-                let b = hypothesis.scale * sin(hypothesis.rotationDegrees * .pi / 180)
-                let inliers = matches.filter { match in
-                    let px = a * match.sourceX - b * match.sourceY + hypothesis.tx
-                    let py = b * match.sourceX + a * match.sourceY + hypothesis.ty
-                    return hypot(px - match.matchedX, py - match.matchedY) <= hypothesisResidualLimit
-                }
-                guard let candidate = trimmedRobustSimilarity(
-                    inliers,
-                    residualLimit: finalResidualLimit
-                ) else { continue }
-                let replacesBest: Bool
-                if let best {
-                    replacesBest = candidate.matches.count > best.matches.count ||
-                        (candidate.matches.count == best.matches.count &&
-                         candidate.transform.maxResidual < best.transform.maxResidual)
-                } else {
-                    replacesBest = true
-                }
-                if replacesBest {
-                    best = candidate
-                }
-            }
-        }
-        return best
-    }
-
-    private static func trimmedRobustSimilarity(
-        _ matches: [Match],
-        residualLimit: Double
-    ) -> RobustSimilarity? {
-        var retained = matches
-        while retained.count >= 2 {
-            guard let transform = fitSimilarity(retained) else { return nil }
-            if transform.maxResidual <= residualLimit {
-                return RobustSimilarity(matches: retained, transform: transform)
-            }
-            guard let worstIndex = retained.indices.max(by: {
-                residual(of: retained[$0], under: transform) <
-                    residual(of: retained[$1], under: transform)
-            }) else { return nil }
-            retained.remove(at: worstIndex)
-        }
-        return nil
-    }
-
-    private static func residual(of match: Match, under transform: Similarity) -> Double {
-        let predicted = transformed((match.sourceX, match.sourceY), by: transform)
-        return hypot(predicted.0 - match.matchedX, predicted.1 - match.matchedY)
-    }
-
-    private static func fitSimilarity(_ matches: [Match]) -> Similarity? {
-        guard matches.count >= 2 else { return nil }
-        let n = Double(matches.count)
-        let sx = matches.reduce(0.0) { $0 + $1.sourceX } / n
-        let sy = matches.reduce(0.0) { $0 + $1.sourceY } / n
-        let dx = matches.reduce(0.0) { $0 + $1.matchedX } / n
-        let dy = matches.reduce(0.0) { $0 + $1.matchedY } / n
-        var real = 0.0
-        var imag = 0.0
-        var denominator = 0.0
-        for m in matches {
-            let ux = m.sourceX - sx
-            let uy = m.sourceY - sy
-            let vx = m.matchedX - dx
-            let vy = m.matchedY - dy
-            real += ux * vx + uy * vy
-            imag += ux * vy - uy * vx
-            denominator += ux * ux + uy * uy
-        }
-        guard denominator > 1e-9 else { return nil }
-        let a = real / denominator
-        let b = imag / denominator
-        let tx = dx - a * sx + b * sy
-        let ty = dy - b * sx - a * sy
-        let scale = hypot(a, b)
-        let rotation = atan2(b, a) * 180 / .pi
-        let maxResidual = matches.map { m -> Double in
-            let px = a * m.sourceX - b * m.sourceY + tx
-            let py = b * m.sourceX + a * m.sourceY + ty
-            return hypot(px - m.matchedX, py - m.matchedY)
-        }.max() ?? 0
-        return Similarity(
-            tx: tx,
-            ty: ty,
-            rotationDegrees: rotation,
-            scale: scale,
-            maxResidual: maxResidual
-        )
     }
 }

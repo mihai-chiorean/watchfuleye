@@ -9,6 +9,7 @@
 // modulemap; see Package.swift for the .linkedLibrary directives.
 
 #include "nvds_shim.h"
+#include "scene_frame_capture.h"
 
 // DeepStream headers come from the DeepStream image (see Dockerfile.jp721).
 #include <nvdsmeta.h>
@@ -303,6 +304,12 @@ static GstPadProbeReturn probe_callback(GstPad        *pad,
     // Always invoke the callback, even when n == 0. The Swift side tracks
     // ID disappearance frame-to-frame; a zero-detection frame is meaningful.
     ctx->cb(n, dets, shadowMeta, shadowTracks, latencyNs, timing, ctx->userData);
+
+    // On-request full-resolution capture (GET /api/v1/scene/frame.jpg). One
+    // atomic load per buffer while nobody is asking. Placed after the
+    // detection callback so a capture never delays detection delivery for the
+    // frame it is taken from.
+    sev_scene_frame_probe(buf);
 
     return GST_PAD_PROBE_OK;
 }

@@ -171,6 +171,17 @@ type config struct {
 	// Classes maps alert roles to the model's class ids (classmap.go). Nil
 	// means the default label set; main always sets it.
 	Classes *classMapping
+	// RegistrationPushEnabled (REGISTRATION_PUSH_ENABLED=1/true) is the master
+	// switch for scene-registrar pushes. Default off; even when on, only a
+	// status document whose mode is "active" may push.
+	RegistrationPushEnabled bool
+	// RegistrationStaleAfter (REGISTRATION_STALE_AFTER, Go duration) is how
+	// long without a registrar status before the API and metric report it
+	// stale. Reported only; nothing is pushed about staleness.
+	RegistrationStaleAfter time.Duration
+	// RegistrationStatePath (REGISTRATION_PUSH_STATE_PATH) holds the persisted
+	// registration push dedupe keys.
+	RegistrationStatePath string
 }
 
 // classes returns the class mapping in effect.
@@ -179,6 +190,13 @@ func (c config) classes() classMapping {
 		return defaultClassMapping()
 	}
 	return *c.Classes
+}
+
+// envBool reads an opt-in switch: only "1" or "true" (any case) enable it, so
+// an unset, empty, or misspelled value stays off.
+func envBool(k string) bool {
+	v := strings.TrimSpace(os.Getenv(k))
+	return v == "1" || strings.EqualFold(v, "true")
 }
 
 func envOr(k, d string) string {
@@ -264,6 +282,9 @@ func loadConfig() config {
 		// Click deep link is attached to pushes.
 		DashboardBaseURL:          os.Getenv("DASHBOARD_BASE_URL"),
 		MotorcycleObservationMode: envOr("MOTORCYCLE_OBSERVATION_MODE", motorcycleObservationModeOff),
+		RegistrationPushEnabled:   envBool("REGISTRATION_PUSH_ENABLED"),
+		RegistrationStaleAfter:    envDurationOr("REGISTRATION_STALE_AFTER", defaultRegistrationStaleAfter),
+		RegistrationStatePath:     envOr("REGISTRATION_PUSH_STATE_PATH", defaultRegistrationStatePath),
 	}
 }
 
@@ -927,6 +948,9 @@ type spatialPipeline struct {
 	// checkpoints receives the frame-boundary callback that turns a dirty
 	// transition flag into a memory-only capture. Nil ⇒ disabled.
 	checkpoints *stateCheckpointManager
+	// registration receives the scene registrar's status topic on the MQTT
+	// transport. Nil ⇒ the topic is not subscribed.
+	registration *registrationMonitor
 }
 
 // runSSE connects to cfg.SSEURL and feeds parsed frames to the FSM machines
@@ -1398,7 +1422,7 @@ func main() {
 
 	log.Info(
 		"notifier starting",
-		"ntfy_topic", cfg.NtfyTopic,
+		"ntfy_topic", secretPresence(cfg.NtfyTopic),
 		"ntfy_base_url", cfg.NtfyBaseURL,
 		"zones_path", cfg.ZonesPath,
 		"sse_url", cfg.SSEURL,
@@ -1565,6 +1589,28 @@ func main() {
 		}
 	}
 	zonesAPI := &zoneAPI{log: log, cfg: cfg, zones: &zones, scene: scene}
+	registrationSubscribed := cfg.DetectionsTransport == transportMQTT
+	registration := newRegistrationMonitor(log, cfg.mqttRegistrationTopic(), registrationMonitorOptions{
+		pushEnabled: cfg.RegistrationPushEnabled,
+		subscribed:  registrationSubscribed,
+		staleAfter:  cfg.RegistrationStaleAfter,
+		statePath:   cfg.RegistrationStatePath,
+		clickURL:    cfg.DashboardBaseURL,
+	}, metrics, newRegistrationNtfyEmitter(cfg), time.Now)
+	// A registration status naming a different spec triggers the poll's reload
+	// at once (zonenudge.go); the 30 s poll stays as the fallback.
+	registration.zoneNudger = newZoneReloadNudger(log, metrics, zones.Load, func() reloadOutcome {
+		return reloadZonesForScene(log, cfg, &zones, scene, time.Now())
+	})
+	log.Info("registration_push_setting",
+		"enabled", cfg.RegistrationPushEnabled,
+		"effective", cfg.RegistrationPushEnabled && registrationSubscribed,
+		"requires_mode", registrationModeActive,
+		"topic", cfg.mqttRegistrationTopic(),
+		"subscribed", registrationSubscribed,
+		"stale_after", cfg.RegistrationStaleAfter.String(),
+		"state_path", cfg.RegistrationStatePath,
+	)
 	log.Info("feed_loss_gate", "feed_down_after", cfg.FeedDownAfter.String(), "restore_push", cfg.FeedRestorePush)
 	// Idempotent; the primary stop happens on ctx.Done() below. These cover
 	// early returns.
@@ -1582,7 +1628,7 @@ func main() {
 		go store.run()
 	}
 
-	workerCount := 4
+	workerCount := 6
 	if stateCheckpoints != nil {
 		workerCount++
 	}
@@ -1596,6 +1642,9 @@ func main() {
 			asymmetricShadow: asymmetricShadow, metrics: metrics,
 			observationRuntime: observationRuntime,
 			checkpoints:        stateCheckpoints,
+		}
+		if registrationSubscribed {
+			pipeline.registration = registration
 		}
 		// Both transports feed the same frame path (ingestFramePayload).
 		switch cfg.DetectionsTransport {
@@ -1617,13 +1666,21 @@ func main() {
 		done <- struct{}{}
 	}()
 	go func() {
+		registration.run(ctx)
+		done <- struct{}{}
+	}()
+	go func() {
 		runZonesReloader(ctx, log, cfg, &zones, scene)
+		done <- struct{}{}
+	}()
+	go func() {
+		registration.zoneNudger.run(ctx)
 		done <- struct{}{}
 	}()
 	go func() {
 		// Event feed (live SSE + durable history + snooze API) is best-effort: a
 		// listen failure logs but never takes down the core loop.
-		runEventServer(ctx, log, cfg.EventsListen, hub, store, metrics, newSnoozeHandlers(log, snooze, cfg.SnoozeToken, cfg.SnoozeAllowOpen), feed, zonesAPI, asymmetricShadow, observationRuntime, clipCfg.EventsDir, cfg.HistoryV2Enabled, cfg.HistoryV2Token)
+		runEventServer(ctx, log, cfg.EventsListen, hub, store, metrics, newSnoozeHandlers(log, snooze, cfg.SnoozeToken, cfg.SnoozeAllowOpen), feed, zonesAPI, registration, asymmetricShadow, observationRuntime, clipCfg.EventsDir, cfg.HistoryV2Enabled, cfg.HistoryV2Token)
 		close(eventServerDone)
 		done <- struct{}{}
 	}()

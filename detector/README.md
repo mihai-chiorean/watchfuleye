@@ -115,6 +115,7 @@ steps.
 | `MOTION_EWMA_ALPHA` | built-in | Background EWMA weight. |
 | `MOTION_DIFF_WATCHDOG_TIMEOUT_SECONDS` | `30` | Restarts the process if the motion branch stalls. |
 | `SCENE_VALIDITY_INTERVAL_SECONDS` | `300` | Landmark registration cadence. |
+| `SCENE_FRAME_TOKEN` | unset | Bearer token for `GET /api/v1/scene/frame.jpg`. While unset, the endpoint answers 404. |
 | `IMAGE_QUALITY_INTERVAL_SECONDS` | `15` | Cadence of the luma samples used for image-quality classification. |
 | `GLOBAL_CHANGE_THRESHOLD` / `GLOBAL_CHANGE_HOLD_MS` | built-in | Global-change guard tuning. |
 | `FRAME_WATCHDOG_TIMEOUT_SECONDS` | built-in | Exits with code 99 if no frames arrive. |
@@ -143,6 +144,10 @@ The detector listens on port 9090:
 - `GET /metrics`: Prometheus text format.
 - `GET /api/detections/stream`: SSE, one JSON object per frame, plus a
   `global_change` flag.
+- `GET /api/v1/scene/frame.jpg`: one full-resolution JPEG of the current
+  frame, for tools that calibrate zones. Off until `SCENE_FRAME_TOKEN` is set;
+  then it needs `Authorization: Bearer <token>`. It answers 503 when no frame
+  newer than 5 seconds is available.
 - `GET /api/zones/status`, `GET /api/zones/registration`,
   `POST /api/zones/registration/sample`, `POST /api/zones/reload`: the zone
   spec and scene registration.
