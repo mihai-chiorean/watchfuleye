@@ -340,8 +340,7 @@ struct OperationsModelsTests {
     let endpoint = try GatewayEndpoint("https://gateway.example")
 
     #expect(
-      endpoint.liveHLSURL.absoluteString
-        == "https://gateway.example/webrtc/api/stream.m3u8?src=relayed")
+      endpoint.nativeWHEPURL.absoluteString == "https://gateway.example/api/v1/live/whep")
     #expect(
       endpoint.detectionStreamURL.absoluteString
         == "https://gateway.example/detector/api/detections/stream")

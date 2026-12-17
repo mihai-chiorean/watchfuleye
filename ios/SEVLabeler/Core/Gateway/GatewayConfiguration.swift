@@ -2,25 +2,6 @@ internal import Foundation
 internal import Network
 internal import Observation
 
-enum EmbeddedDashboardTarget: String, Sendable, CaseIterable {
-  case live
-  case zones
-
-  var title: String {
-    switch self {
-    case .live: "Live"
-    case .zones: "Zones"
-    }
-  }
-
-  var systemImage: String {
-    switch self {
-    case .live: "video.fill"
-    case .zones: "point.3.connected.trianglepath.dotted"
-    }
-  }
-}
-
 enum GatewayConfigurationError: Error, Sendable, Equatable {
   case missingURL
   case invalidURL
@@ -86,24 +67,6 @@ struct GatewayEndpoint: Sendable, Equatable {
     components?.query = nil
     components?.fragment = nil
     return components?.string ?? "Private gateway"
-  }
-
-  func dashboardURL(for target: EmbeddedDashboardTarget) -> URL {
-    var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
-    switch target {
-    case .live:
-      components.fragment = "embed=live&live=mse&src=relayed"
-    case .zones:
-      components.fragment = "embed=zones"
-    }
-    return components.url!
-  }
-
-  var liveHLSURL: URL {
-    let streamURL = baseURL.appending(path: "webrtc/api/stream.m3u8")
-    var components = URLComponents(url: streamURL, resolvingAgainstBaseURL: false)!
-    components.queryItems = [URLQueryItem(name: "src", value: "relayed")]
-    return components.url!
   }
 
   var nativeWHEPURL: URL {

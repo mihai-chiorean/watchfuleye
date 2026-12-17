@@ -56,13 +56,6 @@ struct GatewayConfigurationTests {
     }
   }
 
-  @Test("embedded dashboard routes select only their operational surface")
-  func embeddedRoutes() throws {
-    let endpoint = try GatewayEndpoint("https://gateway.example")
-    #expect(endpoint.dashboardURL(for: .live).fragment == "embed=live&live=mse&src=relayed")
-    #expect(endpoint.dashboardURL(for: .zones).fragment == "embed=zones")
-  }
-
   @Test("application transport policy permits supported private HTTP ranges")
   func privateHTTPTransportPolicy() throws {
     let transportSecurity = try #require(
@@ -123,24 +116,5 @@ struct GatewayConfigurationTests {
     overridden.clear()
     let removed = GatewaySettings(defaults: defaults, defaultOrigin: fallback)
     #expect(removed.endpoint == nil)
-  }
-
-  @Test("user-facing web failures do not expose raw network diagnostics")
-  func failureClassification() {
-    #expect(
-      EmbeddedDashboardFailure.classify(URLError(.notConnectedToInternet))?.kind
-        == .connection
-    )
-    #expect(EmbeddedDashboardFailure.classify(URLError(.timedOut))?.kind == .timeout)
-    #expect(
-      EmbeddedDashboardFailure.classify(
-        URLError(.appTransportSecurityRequiresSecureConnection)
-      )?.kind == .transportSecurity
-    )
-    #expect(
-      EmbeddedDashboardFailure.classify(URLError(.serverCertificateUntrusted))?.kind
-        == .secureConnection
-    )
-    #expect(EmbeddedDashboardFailure.classify(URLError(.cancelled)) == nil)
   }
 }
