@@ -1,0 +1,8 @@
+{
+  "name": "swift-edge-vision-dashboard-web",
+  "private": true,
+  "description": "Static dashboard page and its Node tests. No dependencies.",
+  "scripts": {
+    "test": "node --test *.test.mjs *.test.cjs"
+  }
+}

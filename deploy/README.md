@@ -533,6 +533,43 @@ on this compose stack. The worker's unit tests pass (see
 [`../describe/README.md`](../describe/README.md#tests)); the other
 measurements above come from the deployment this code was taken from.
 
+## Dashboard
+
+This part is optional and off by default. The `dashboard` profile adds a web
+page with live video, detection boxes, event history and clips, snooze, and a
+zone editor. It also serves the iPhone app's API. Details, including every
+setting: [`../dashboard/README.md`](../dashboard/README.md).
+
+```sh
+docker compose --profile dashboard up -d
+# open http://localhost:8080/ on the Jetson
+```
+
+By default it listens on `127.0.0.1:8080` with no sign-in, and its source
+allowlist admits only the Jetson itself, so publishing on `0.0.0.0` alone does
+not open it to the LAN. Anyone who can reach it without a token can watch the
+camera and change the zones. To open it to other machines on your LAN, set in
+`.env`:
+
+```sh
+DASHBOARD_PUBLISH_ADDR=0.0.0.0
+AUTH_MODE=token
+DASHBOARD_TOKEN=<output of: openssl rand -hex 32>
+TRUSTED_CLIENT_CIDRS=127.0.0.0/8,::1/128,172.30.83.1/32,<your LAN range>
+```
+
+The page then asks for the token once per browser. It is plain HTTP, so the
+token is not encrypted on the network.
+
+Saving zones rewrites `${DATA_DIR}/scene/zones.json` (the previous version is
+kept as `zones.json.bak`) and asks the detector and notifier to reload it. The
+dashboard runs as uid 1000, so `${DATA_DIR}/scene` must be writable by that
+user (set `DASHBOARD_UID`/`DASHBOARD_GID` in `.env` if your account has
+another id).
+Clips in the page need [Recording and clips](#recording-and-clips). The snooze
+button needs the same `SNOOZE_TOKEN` in the notifier and the dashboard; set it
+in `.env` and both get it.
+
 ## Where to look
 
 | What | How |
@@ -547,6 +584,7 @@ measurements above come from the deployment this code was taken from.
 | Detector logs | The detector redirects its stdout and stderr to `/var/cache/detector/detector.log`, which is `engine-cache/detector.log` on the host: `tail -f engine-cache/detector.log`, or `docker compose exec detector tail -f /var/cache/detector/detector.log`. `docker compose logs detector` only shows the entrypoint's messages from before the process starts, such as a missing engine. |
 | Notifier logs | `docker compose logs -f notifier` |
 | Descriptions (optional) | `docker compose logs -f describe`; `data/log/describe.log` |
+| Dashboard (optional) | `docker compose logs -f dashboard`; `http://localhost:8080/` |
 | Recorder (optional) | `docker compose logs -f recorder`; `curl -s 'localhost:9996/list?path=camera'` lists the recorded time ranges. |
 
 To reach these ports from another machine, set `PUBLISH_ADDR=0.0.0.0` in

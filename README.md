@@ -197,6 +197,9 @@ October 2026 the detector runs on stock JetPack.
 - **The description model's engines.** The description service is here
   ([`describe/`](describe/)), but its TensorRT engines are built per board and
   are not in the repository.
+- **Remote access and native live video in the app.** The
+  [dashboard](dashboard/) is for a LAN: there is no cloud gateway, push
+  service or TURN relay, so the app shows events and clips but not live video.
 - **Real zone polygons and landmark templates.** They describe a real property.
   The zone-spec format is documented by the code in
   [`SceneZones.swift`](detector/Sources/DetectorCore/SceneZones.swift).
@@ -208,6 +211,7 @@ October 2026 the detector runs on stock JetPack.
 | [`detector/`](detector/) | Swift package: the `Detector` and `DetectorReplay` executables, the `DetectorCore` library, the `CGStreamer` C shims, the YOLO26 bbox parser, and the image Dockerfile |
 | [`notifier/`](notifier/) | Go service that consumes detection frames and decides alerts |
 | [`describe/`](describe/) | Optional Python service that writes a text description of each alert with a small vision-language model (Qwen3.5-4B on TensorRT Edge-LLM) |
+| [`dashboard/`](dashboard/) | Optional web dashboard and the iPhone app's HTTP API: a Go server and a static page (live view, events, clips, snooze, zone editor) |
 | [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips and an optional description service, plus `.env.example` and a no-camera sample overlay |
 | [`docs/`](docs/) | [Architecture](docs/architecture.md) and [Swift tour](docs/swift-tour.md) |
 
