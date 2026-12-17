@@ -98,8 +98,10 @@ it:
   `REGISTRATION_PUSH_STATE_PATH` (default
   `/data/notifier/registration-push-v1.json`) tune it.
 - **Description endpoints** (`/api/events/.../description`): a work queue for
-  an external clip-description service. They're passive and receive whatever
-  gets written to them.
+  a clip-description service. They're passive and receive whatever gets
+  written to them. The service that uses them is in
+  [`../describe/`](../describe/); the compose stack runs it under the
+  optional `descriptions` profile.
 
 The `:9093` API has no authentication. Keep it on loopback or a private network.
 

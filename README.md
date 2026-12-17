@@ -194,9 +194,9 @@ October 2026 the detector runs on stock JetPack.
   a private property.
 - **The iPhone app.** It is a SwiftUI client for reviewing alerts, playing
   clips and editing zones. It is not ready to publish yet and will follow later.
-- **The VLM description service.** It writes a text description of each alert
-  clip. It is a separate service in the private deployment, with its own
-  hardware and privacy assumptions.
+- **The description model's engines.** The description service is here
+  ([`describe/`](describe/)), but its TensorRT engines are built per board and
+  are not in the repository.
 - **Real zone polygons and landmark templates.** They describe a real property.
   The zone-spec format is documented by the code in
   [`SceneZones.swift`](detector/Sources/DetectorCore/SceneZones.swift).
@@ -207,7 +207,8 @@ October 2026 the detector runs on stock JetPack.
 |------|----------|
 | [`detector/`](detector/) | Swift package: the `Detector` and `DetectorReplay` executables, the `DetectorCore` library, the `CGStreamer` C shims, the YOLO26 bbox parser, and the image Dockerfile |
 | [`notifier/`](notifier/) | Go service that consumes detection frames and decides alerts |
-| [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips, plus `.env.example` and a no-camera sample overlay |
+| [`describe/`](describe/) | Optional Python service that writes a text description of each alert with a small vision-language model (Qwen3.5-4B on TensorRT Edge-LLM) |
+| [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips and an optional description service, plus `.env.example` and a no-camera sample overlay |
 | [`docs/`](docs/) | [Architecture](docs/architecture.md) and [Swift tour](docs/swift-tour.md) |
 
 ## Earlier version

@@ -1,0 +1,9 @@
+# Build context: only what the image copies.
+*
+!describe_worker.py
+!qwen_video.py
+!start-description.sh
+!preflight-description.sh
+!prompts/
+!requirements-server.txt
+**/__pycache__
