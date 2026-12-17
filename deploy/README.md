@@ -12,6 +12,7 @@ camera --RTSP--> go2rtc --RTSP--> detector --MQTT--> mosquitto --MQTT--> notifie
 | `mosquitto` | MQTT broker for detections. Reachable only inside the compose network. | none |
 | `detector` | Swift + DeepStream + TensorRT detector, built from `../detector`. | `9090` |
 | `notifier` | Go alert state machines, built from `../notifier`. Sends ntfy pushes. | `9093` |
+| `recorder` | Optional, off by default. MediaMTX keeps a rolling recording of the relay's stream and serves clips from it. See [Recording and clips](#recording-and-clips). | `9996` |
 
 ## Prerequisites
 
@@ -39,7 +40,8 @@ camera --RTSP--> go2rtc --RTSP--> detector --MQTT--> mosquitto --MQTT--> notifie
 The compose file publishes host ports 1984, 8554, 9090 and 9093. If something
 on the Jetson already uses one of them (Prometheus also defaults to 9090), set
 `GO2RTC_API_PORT`, `GO2RTC_RTSP_PORT`, `DETECTOR_PORT` or `NOTIFIER_PORT` in
-`.env` and use that port in the `curl` commands below.
+`.env` and use that port in the `curl` commands below. The optional recorder
+adds port 9996 (`RECORDER_PLAYBACK_PORT`).
 
 ## Setup
 
@@ -381,6 +383,71 @@ not `valid`, or acknowledges a different zone file than the one the notifier
 loaded, and it sends a camera-scene notification when such a pause starts.
 While validity is not `valid`, `/healthz` also reports `"status": "degraded"`.
 
+## Recording and clips
+
+This part is optional and off by default, because it writes your camera's
+video to disk. With it on:
+
+- The `recorder` service (MediaMTX) reads the relay's stream and keeps a
+  rolling recording in one-minute fragmented-MP4 segments under
+  `RECORDINGS_DIR`. Segments older than `RECORD_RETENTION` are deleted.
+- You can cut a clip of any time range that is still inside the retention
+  window.
+- The notifier stamps each alert with a clip range (from 10 seconds before the
+  episode started to 5 seconds after the alert) and, with `CLIP_PIN_ENABLED=1`,
+  saves that clip to `data/events/<event_id>.mp4`. Pinned clips are kept after
+  the rolling recording has expired.
+
+To turn it on, uncomment these two lines in `.env` and run `up` again:
+
+```sh
+COMPOSE_PROFILES=recording
+CLIP_PIN_ENABLED=1
+```
+
+```sh
+docker compose up -d
+```
+
+Check it:
+
+```sh
+docker compose logs recorder | grep recording
+# INF [path camera] [recorder] recording 1 track (H264)
+
+# what is recorded
+curl -s 'localhost:9996/list?path=camera'
+
+# a 10-second clip that starts one minute ago
+curl -s -o clip.mp4 \
+  "localhost:9996/get?path=camera&duration=10&start=$(date -u -d '-1 minute' +%FT%TZ)"
+
+# the pinned clip of an alert, by the event_id from the history
+curl -s -o alert.mp4 localhost:9093/api/events/pinned/<event_id>
+```
+
+What to know before you turn it on:
+
+- **Disk.** The recorder stores the camera's stream as it arrives, without
+  re-encoding. At 2 Mbit/s, 24 hours is about 21 GB. Put `RECORDINGS_DIR` on a
+  disk with room, and lower `RECORD_RETENTION` (for example `6h`) if you have
+  to. MediaMTX deletes old segments by age only; it does not look at free
+  space.
+- **Privacy.** The recording is everything the camera sees, around the clock.
+  The playback API on port 9996 has no authentication, and neither has the
+  notifier's pinned-clip route. Keep both on loopback or a private network.
+- **Video only.** The recorder reads the relay's video-only view, like the
+  detector. Clips have no sound.
+- **File ownership.** The recorder runs as root in its container, so the
+  files under `RECORDINGS_DIR` belong to root on the host.
+- **Pinned clips are not pruned.** Delete old files from `data/events/`
+  yourself.
+
+Only the recorder and the clip requests above were run for this guide. The
+notifier's pinning code is covered by its unit tests (`go test ./...` in
+`../notifier`); an alert pinning a clip from end to end was not run on this
+compose stack.
+
 ## Where to look
 
 | What | How |
@@ -394,6 +461,7 @@ While validity is not `valid`, `/healthz` also reports `"status": "degraded"`.
 | Why the detector restarts | `docker compose ps` shows `Restarting (78)` for a configuration error (no engine, no model) and `Restarting (99)` after a watchdog exit. `docker compose logs detector` has the entrypoint's message. |
 | Detector logs | The detector redirects its stdout and stderr to `/var/cache/detector/detector.log`, which is `engine-cache/detector.log` on the host: `tail -f engine-cache/detector.log`, or `docker compose exec detector tail -f /var/cache/detector/detector.log`. `docker compose logs detector` only shows the entrypoint's messages from before the process starts, such as a missing engine. |
 | Notifier logs | `docker compose logs -f notifier` |
+| Recorder (optional) | `docker compose logs -f recorder`; `curl -s 'localhost:9996/list?path=camera'` lists the recorded time ranges. |
 
 To reach these ports from another machine, set `PUBLISH_ADDR=0.0.0.0` in
 `.env`. None of them has authentication, so do this only on a network you

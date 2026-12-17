@@ -115,7 +115,7 @@ been re-run on JetPack 7.2.1 / DeepStream 9.1. The full write-up is in
 | Docker | Docker Engine with BuildKit, plus the Compose v2 plugin | Docker 29.1.3, Compose 2.40.3 |
 | GPU in containers | NVIDIA Container Toolkit with a CDI spec | 1.19.1, `nvidia-ctk cdi list` shows `nvidia.com/gpu=all` |
 | Disk | About 30 GB free where Docker keeps its data | Base image: 6.4 GB to download, 16.6 GB unpacked. The build adds about 7 GB of build cache. |
-| Memory | The image build peaked under 1 GB with `BUILD_JOBS=2`. The TensorRT engine build needs more than 1.6 GB free. | See [`deploy/README.md`](deploy/README.md#what-it-costs) |
+| Memory | The image build peaked under 1 GB with `BUILD_JOBS=2`. The TensorRT engine build peaked at about 1.5 GB. | See [`deploy/README.md`](deploy/README.md#what-it-costs) |
 | Network | Anonymous pulls from `nvcr.io` and Docker Hub, downloads from `download.swift.org` and GitHub | |
 | Input | An RTSP camera (H.264), or the sample video for a first run | |
 | Model | Your own YOLO26-style end-to-end ONNX. No weights are shipped. | Stock `yolo26n` export, see below |
@@ -194,9 +194,9 @@ October 2026 the detector runs on stock JetPack.
   a private property.
 - **The iPhone app.** It is a SwiftUI client for reviewing alerts, playing
   clips and editing zones. It is not ready to publish yet and will follow later.
-- **The clip and recording layer** and the **VLM description service**. Both
-  are separate services in the private deployment, with their own hardware and
-  privacy assumptions.
+- **The VLM description service.** It writes a text description of each alert
+  clip. It is a separate service in the private deployment, with its own
+  hardware and privacy assumptions.
 - **Real zone polygons and landmark templates.** They describe a real property.
   The zone-spec format is documented by the code in
   [`SceneZones.swift`](detector/Sources/DetectorCore/SceneZones.swift).
@@ -207,7 +207,7 @@ October 2026 the detector runs on stock JetPack.
 |------|----------|
 | [`detector/`](detector/) | Swift package: the `Detector` and `DetectorReplay` executables, the `DetectorCore` library, the `CGStreamer` C shims, the YOLO26 bbox parser, and the image Dockerfile |
 | [`notifier/`](notifier/) | Go service that consumes detection frames and decides alerts |
-| [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, plus `.env.example` and a no-camera sample overlay |
+| [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips, plus `.env.example` and a no-camera sample overlay |
 | [`docs/`](docs/) | [Architecture](docs/architecture.md) and [Swift tour](docs/swift-tour.md) |
 
 ## Earlier version

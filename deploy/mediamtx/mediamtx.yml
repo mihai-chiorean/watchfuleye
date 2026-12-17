@@ -1,0 +1,38 @@
+# MediaMTX as a rolling recorder for the optional "recording" profile.
+# It reads the relay's restream, never the camera, and records fragmented MP4
+# in one-minute segments. The notifier cuts alert clips out of these segments
+# through the playback API on :9996.
+logLevel: info
+logDestinations: [stdout]
+
+# Control API on loopback inside the container only; nothing uses it.
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: false
+pprof: false
+
+playback: true
+playbackAddress: :9996
+
+# The recorder is a client of the relay. It serves no live protocol itself.
+rtsp: false
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+moq: false
+
+paths:
+  camera:
+    # ?video: the same video-only view of the relay that the detector reads.
+    source: rtsp://go2rtc:8554/camera?video
+    rtspTransport: tcp
+    sourceOnDemand: false
+    record: true
+    recordFormat: fmp4
+    recordPartDuration: 1s
+    recordSegmentDuration: 1m
+    # Overridden by RECORD_RETENTION in .env (compose sets
+    # MTX_PATHS_CAMERA_RECORDDELETEAFTER).
+    recordDeleteAfter: 24h
+    recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
