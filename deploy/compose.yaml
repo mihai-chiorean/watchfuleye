@@ -40,6 +40,22 @@ services:
       - "${PUBLISH_ADDR:-127.0.0.1}:${GO2RTC_RTSP_PORT:-8554}:8554"   # RTSP restream, for viewers
     mem_limit: 512m
 
+  # Optional rolling recorder (profile "recording"; see README.md, "Recording
+  # and clips"). Off by default: it writes the camera's video to disk.
+  recorder:
+    <<: *common
+    profiles: [recording]
+    image: bluenviron/mediamtx:1.19.2@sha256:f37aaaf1a707c42b0aff49a3ab5d4fa57a3504ebc3f27657434a820e3b16d730
+    depends_on: [go2rtc]
+    environment:
+      MTX_PATHS_CAMERA_RECORDDELETEAFTER: ${RECORD_RETENTION:-24h}
+    volumes:
+      - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
+      - ${RECORDINGS_DIR:-./recordings}:/recordings
+    ports:
+      - "${PUBLISH_ADDR:-127.0.0.1}:${RECORDER_PLAYBACK_PORT:-9996}:9996"   # playback API (no auth)
+    mem_limit: 256m
+
   # Detections broker. Port 1883 is deliberately not published to the host.
   mosquitto:
     <<: *common
@@ -111,6 +127,12 @@ services:
       CLASS_COVERED_MOTORCYCLE: ${CLASS_COVERED_MOTORCYCLE:-}
       CLASS_UNCOVERED_MOTORCYCLE: ${CLASS_UNCOVERED_MOTORCYCLE:-}
       CLASS_OCCLUDERS: ${CLASS_OCCLUDERS:-}
+      # Clip pinning: inert unless CLIP_PIN_ENABLED=1 and the "recording"
+      # profile is running. See README.md, "Recording and clips".
+      CLIP_PIN_ENABLED: ${CLIP_PIN_ENABLED:-0}
+      CLIP_PLAYBACK_URL: http://recorder:9996
+      CLIP_PATH: camera
+      CLIP_EVENTS_DIR: /data/events
       NTFY_BASE_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       EVENTS_LISTEN: 0.0.0.0:9093

@@ -74,8 +74,10 @@ These came from a larger deployment that included a recorder, a dashboard, and a
 clip-description model. The code is kept, but it stays inert unless you enable
 it:
 
-- **Clip pinning** (`CLIP_PIN_ENABLED=1`, `CLIP_PLAYBACK_URL`): copies each
-  alert's clip from a MediaMTX-style playback API into `/data/events`.
+- **Clip pinning** (`CLIP_PIN_ENABLED=1`, `CLIP_PLAYBACK_URL`, `CLIP_PATH`):
+  copies each alert's clip from a MediaMTX playback API into `/data/events`.
+  The compose stack has an optional recorder for it; see "Recording and
+  clips" in [`../deploy/README.md`](../deploy/README.md).
 - **Snooze** (`SNOOZE_TOKEN`, `SNOOZE_ACTION_BASE_URL`,
   `SNOOZE_ACTION_SECRET`): suppresses the ride-out alerts when the owner leaves
   with the bike. Without a token, the mutating routes return 503.
