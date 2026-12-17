@@ -218,7 +218,7 @@ Swift) is tagged [`april-2026`](https://github.com/mihai-chiorean/watchfuleye/tr
 ## Getting help
 
 Open an issue at
-<https://github.com/mihai-chiorean/deepstream-swift-detector/issues>. Please
+<https://github.com/mihai-chiorean/watchfuleye/issues>. Please
 include the board, the output of `cat /etc/nv_tegra_release`,
 `docker version` and `docker compose version`, the step that failed, and the
 relevant log: `docker compose logs detector`, `deploy/engine-cache/detector.log`
