@@ -25,8 +25,12 @@ enum GatewayConfigurationError: Error, Sendable, Equatable {
   }
 }
 
-struct GatewayEndpoint: Sendable, Equatable {
+struct GatewayEndpoint: Sendable, Hashable {
   let baseURL: URL
+  /// The backend's shared token, if one is configured for this origin. Two
+  /// endpoints with different tokens are different configurations, so a token
+  /// change rebuilds every client.
+  private(set) var accessToken: GatewayAccessToken?
 
   init(_ rawValue: String) throws {
     let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,6 +62,18 @@ struct GatewayEndpoint: Sendable, Equatable {
       throw GatewayConfigurationError.invalidURL
     }
     baseURL = normalized
+    accessToken = nil
+  }
+
+  init(_ rawValue: String, accessToken: GatewayAccessToken?) throws {
+    try self.init(rawValue)
+    self.accessToken = accessToken
+  }
+
+  func withAccessToken(_ accessToken: GatewayAccessToken?) -> GatewayEndpoint {
+    var copy = self
+    copy.accessToken = accessToken
+    return copy
   }
 
   var displayOrigin: String {
@@ -154,30 +170,68 @@ final class GatewaySettings {
   private static let endpointKey = "private-gateway-origin"
   private static let endpointDisabledKey = "private-gateway-origin-disabled"
 
+  /// The configured origin together with its token, if any. The origin lives
+  /// in `UserDefaults`; the token lives in the Keychain, keyed by origin.
   private(set) var endpoint: GatewayEndpoint?
   private let defaults: UserDefaults
+  private let tokenStore: any GatewayTokenStoring
 
-  init(defaults: UserDefaults = .standard, defaultOrigin: String? = nil) {
+  init(
+    defaults: UserDefaults = .standard,
+    defaultOrigin: String? = nil,
+    tokenStore: any GatewayTokenStoring = KeychainGatewayTokenStore()
+  ) {
     self.defaults = defaults
+    self.tokenStore = tokenStore
+    var origin: GatewayEndpoint?
     if defaults.bool(forKey: Self.endpointDisabledKey) {
-      endpoint = nil
+      origin = nil
     } else if let stored = defaults.string(forKey: Self.endpointKey),
       let storedEndpoint = try? GatewayEndpoint(stored)
     {
-      endpoint = storedEndpoint
+      origin = storedEndpoint
     } else if let defaultOrigin {
-      endpoint = try? GatewayEndpoint(defaultOrigin)
+      origin = try? GatewayEndpoint(defaultOrigin)
     }
+    endpoint = origin.map { $0.withAccessToken(tokenStore.token(forOrigin: $0.baseURL)) }
   }
 
-  func save(_ rawValue: String) throws {
+  var hasAccessToken: Bool { endpoint?.accessToken != nil }
+
+  /// Validates the origin and the token input before persisting either. A
+  /// token is stored only for the origin it was entered with: changing the
+  /// origin drops the old origin's token unless a token is entered again.
+  func save(_ rawValue: String, token input: GatewayTokenInput = .keepExisting) throws {
     let validated = try GatewayEndpoint(rawValue)
+    let previous = endpoint
+    let sameOrigin = previous.map { $0.baseURL == validated.baseURL } ?? false
+    let token: GatewayAccessToken?
+    switch input {
+    case .keepExisting:
+      token = sameOrigin ? previous?.accessToken : nil
+    case .replace(let rawToken):
+      token = try GatewayAccessToken(rawToken)
+    case .remove:
+      token = nil
+    }
+
+    if let previous, !sameOrigin {
+      tokenStore.removeToken(forOrigin: previous.baseURL)
+    }
+    if let token {
+      try tokenStore.save(token, forOrigin: validated.baseURL)
+    } else {
+      tokenStore.removeToken(forOrigin: validated.baseURL)
+    }
     defaults.set(validated.baseURL.absoluteString, forKey: Self.endpointKey)
     defaults.removeObject(forKey: Self.endpointDisabledKey)
-    endpoint = validated
+    endpoint = validated.withAccessToken(token)
   }
 
   func clear() {
+    if let endpoint {
+      tokenStore.removeToken(forOrigin: endpoint.baseURL)
+    }
     defaults.removeObject(forKey: Self.endpointKey)
     defaults.set(true, forKey: Self.endpointDisabledKey)
     endpoint = nil

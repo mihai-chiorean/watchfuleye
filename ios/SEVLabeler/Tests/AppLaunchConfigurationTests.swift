@@ -87,7 +87,7 @@ struct AppLaunchConfigurationTests {
     )
 
     await model.configureProductionGateway(
-      try GatewayEndpoint("http://100.64.0.10:8002")
+      try GatewayEndpoint("http://100.64.0.10:8080")
     )
 
     #expect(model.eventInboxSource == .gateway)

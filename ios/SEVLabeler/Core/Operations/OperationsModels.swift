@@ -8,6 +8,9 @@ enum GatewayOperationsError: Error, Sendable, Equatable {
   case invalidZoneSpec
   case streamEnded
   case staleRegistrationSample
+
+  /// `401` from the backend: the token is missing or wrong.
+  var isUnauthorized: Bool { self == .httpStatus(401) }
 }
 
 struct SourcePoint: Codable, Sendable, Equatable {

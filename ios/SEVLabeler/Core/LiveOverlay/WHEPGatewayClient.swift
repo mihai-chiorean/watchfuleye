@@ -14,7 +14,7 @@ actor WHEPGatewayClient: WHEPGatewayServing {
     now: @escaping @Sendable () -> Date = Date.init
   ) {
     self.endpoint = endpoint
-    session = URLSession(configuration: configuration)
+    session = endpoint.authorization.makeSession(configuration: configuration)
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     decoder.dateDecodingStrategy = .iso8601
@@ -27,7 +27,7 @@ actor WHEPGatewayClient: WHEPGatewayServing {
   }
 
   func fetchRelayConfiguration() async throws -> TURNRelayConfiguration {
-    var request = URLRequest(url: endpoint.turnCredentialsURL)
+    var request = endpoint.authorization.request(for: endpoint.turnCredentialsURL)
     request.timeoutInterval = 10
     request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
     request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -40,7 +40,7 @@ actor WHEPGatewayClient: WHEPGatewayServing {
   }
 
   func createSession(offerSDP: String) async throws -> WHEPAnswer {
-    var request = URLRequest(url: endpoint.nativeWHEPURL)
+    var request = endpoint.authorization.request(for: endpoint.nativeWHEPURL)
     request.httpMethod = "POST"
     request.timeoutInterval = 20
     request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData

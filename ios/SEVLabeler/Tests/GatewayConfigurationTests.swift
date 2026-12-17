@@ -8,13 +8,13 @@ struct GatewayConfigurationTests {
   func acceptedOrigins() throws {
     let origins = [
       "https://gateway.example",
-      "http://172.16.0.10:8002",
-      "http://100.64.0.10:8002",
-      "http://gateway-host.local:8002",
-      "http://gateway-host:8002",
-      "http://[::1]:8002",
-      "http://[fd7a:115c:a1e0::1]:8002",
-      "http://[fe80::1]:8002",
+      "http://172.16.0.10:8080",
+      "http://100.64.0.10:8080",
+      "http://gateway-host.local:8080",
+      "http://gateway-host:8080",
+      "http://[::1]:8080",
+      "http://[fd7a:115c:a1e0::1]:8080",
+      "http://[fe80::1]:8080",
     ]
 
     for origin in origins {
@@ -82,13 +82,14 @@ struct GatewayConfigurationTests {
     let suite = "GatewayConfigurationTests-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
+    let store = InMemoryGatewayTokenStore()
 
-    let settings = GatewaySettings(defaults: defaults, defaultOrigin: nil)
+    let settings = GatewaySettings(defaults: defaults, defaultOrigin: nil, tokenStore: store)
     #expect(settings.endpoint == nil)
-    try settings.save("http://172.16.0.10:8002/")
-    #expect(settings.endpoint?.baseURL.absoluteString == "http://172.16.0.10:8002")
+    try settings.save("http://172.16.0.10:8080/")
+    #expect(settings.endpoint?.baseURL.absoluteString == "http://172.16.0.10:8080")
 
-    let restored = GatewaySettings(defaults: defaults, defaultOrigin: nil)
+    let restored = GatewaySettings(defaults: defaults, defaultOrigin: nil, tokenStore: store)
     #expect(restored.endpoint == settings.endpoint)
     restored.clear()
     #expect(restored.endpoint == nil)
@@ -100,21 +101,22 @@ struct GatewayConfigurationTests {
     let suite = "GatewayConfigurationTests-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let fallback = "http://100.64.0.10:8002"
+    let store = InMemoryGatewayTokenStore()
+    let fallback = "http://100.64.0.10:8080"
 
-    let initial = GatewaySettings(defaults: defaults, defaultOrigin: fallback)
+    let initial = GatewaySettings(defaults: defaults, defaultOrigin: fallback, tokenStore: store)
     #expect(initial.endpoint?.baseURL.absoluteString == fallback)
 
     defaults.set("not a valid gateway", forKey: "private-gateway-origin")
-    let recovered = GatewaySettings(defaults: defaults, defaultOrigin: fallback)
+    let recovered = GatewaySettings(defaults: defaults, defaultOrigin: fallback, tokenStore: store)
     #expect(recovered.endpoint?.baseURL.absoluteString == fallback)
 
-    try initial.save("http://172.16.0.10:8002")
-    let overridden = GatewaySettings(defaults: defaults, defaultOrigin: fallback)
-    #expect(overridden.endpoint?.baseURL.absoluteString == "http://172.16.0.10:8002")
+    try initial.save("http://172.16.0.10:8080")
+    let overridden = GatewaySettings(defaults: defaults, defaultOrigin: fallback, tokenStore: store)
+    #expect(overridden.endpoint?.baseURL.absoluteString == "http://172.16.0.10:8080")
 
     overridden.clear()
-    let removed = GatewaySettings(defaults: defaults, defaultOrigin: fallback)
+    let removed = GatewaySettings(defaults: defaults, defaultOrigin: fallback, tokenStore: store)
     #expect(removed.endpoint == nil)
   }
 }

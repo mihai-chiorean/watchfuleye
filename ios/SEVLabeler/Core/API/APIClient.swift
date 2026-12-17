@@ -194,6 +194,19 @@ struct ClientDiagnostic: Encodable, Sendable, Equatable {
     case detail
     case appVersion = "app_version"
   }
+
+  /// The same diagnostic with the token, any Bearer credential and any
+  /// `access_token` value removed from every free-text field.
+  func redacted(token: GatewayAccessToken?) -> ClientDiagnostic {
+    ClientDiagnostic(
+      schema: schema,
+      kind: GatewaySecretRedactor.redact(kind, token: token),
+      eventKey: GatewaySecretRedactor.redact(eventKey, token: token),
+      reason: GatewaySecretRedactor.redact(reason, token: token),
+      detail: GatewaySecretRedactor.redact(detail, token: token),
+      appVersion: appVersion
+    )
+  }
 }
 
 private struct InboxDispositionResource: Decodable, Sendable {
@@ -220,7 +233,7 @@ struct FeedbackSubmissionResponse: Sendable, Equatable {
 
 actor APIClient: GatewayAPIClient {
   private let baseURL: URL
-  private let authorizationHeader: String?
+  private let authorization: GatewayAuthorization
   private let session: URLSession
   private let decoder = JSONDecoder()
   private let readRetryPolicy: NetworkRetryPolicy
@@ -231,7 +244,7 @@ actor APIClient: GatewayAPIClient {
 
   init(
     baseURL: URL,
-    authorizationHeader: String? = nil,
+    accessToken: GatewayAccessToken? = nil,
     allowsInsecureHTTP: Bool = false,
     configuration: URLSessionConfiguration = .ephemeral,
     readRetryPolicy: NetworkRetryPolicy = .foregroundRead,
@@ -245,11 +258,12 @@ actor APIClient: GatewayAPIClient {
       throw APIClientError.insecureTransport
     }
     self.baseURL = baseURL
-    self.authorizationHeader = authorizationHeader
+    let authorization = GatewayAuthorization(origin: baseURL, accessToken: accessToken)
+    self.authorization = authorization
     self.readRetryPolicy = readRetryPolicy
     self.readRequestTimeout = readRequestTimeout
     self.writeRequestTimeout = writeRequestTimeout
-    session = URLSession(configuration: configuration)
+    session = authorization.makeSession(configuration: configuration)
   }
 
   deinit {
@@ -380,7 +394,7 @@ actor APIClient: GatewayAPIClient {
     authorize(&request)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    request.httpBody = try encoder.encode(diagnostic)
+    request.httpBody = try encoder.encode(diagnostic.redacted(token: authorization.accessToken))
     let (_, response) = try await perform(request)
     try validate(response, data: Data())
   }
@@ -461,9 +475,7 @@ actor APIClient: GatewayAPIClient {
   }
 
   private func authorize(_ request: inout URLRequest) {
-    if let authorizationHeader {
-      request.setValue(authorizationHeader, forHTTPHeaderField: "Authorization")
-    }
+    authorization.authorize(&request)
   }
 
   private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {

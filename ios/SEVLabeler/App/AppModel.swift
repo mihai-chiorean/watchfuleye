@@ -253,13 +253,25 @@ final class AppModel {
         eventGatewayEndpoint == endpoint
       else { return }
       gatewayAPIClient = nil
-      markGatewayCapabilitiesUnavailable()
+      let tokenRejected = Self.isTokenRejection(error)
+      markGatewayCapabilitiesUnavailable(
+        error: tokenRejected ? .gatewayTokenRejected : .gatewayBootstrapUnavailable
+      )
     }
   }
 
-  private func markGatewayCapabilitiesUnavailable() {
+  nonisolated static func isTokenRejection(_ error: any Error) -> Bool {
+    if let apiError = error as? APIClientError, case .httpStatus(let failure) = apiError {
+      return failure.statusCode == 401
+    }
+    return false
+  }
+
+  private func markGatewayCapabilitiesUnavailable(
+    error: EventInboxUnavailableError = .gatewayBootstrapUnavailable
+  ) {
     mobileBootstrap = nil
-    eventRepository = EventInboxUnavailableRepository(error: .gatewayBootstrapUnavailable)
+    eventRepository = EventInboxUnavailableRepository(error: error)
     inboxDispositionGateway = nil
     feedbackSyncEngine = nil
     if clipRepository != nil {
@@ -485,6 +497,7 @@ final class AppModel {
   /// configured gateway client, never awaited by the UI, never retried.
   func reportClipFailure(kind: String, eventKey: String, reason: String, detail: String) {
     guard !isDemoMode, let gatewayAPIClient else { return }
+    let token = eventGatewayEndpoint?.accessToken
     let diagnostic = ClientDiagnostic(
       schema: "swift-edge-vision.client-diagnostic/v1",
       kind: kind,
@@ -494,7 +507,7 @@ final class AppModel {
       appVersion: Self.appVersion
     )
     Task {
-      try? await gatewayAPIClient.submitClientDiagnostic(diagnostic)
+      try? await gatewayAPIClient.submitClientDiagnostic(diagnostic.redacted(token: token))
     }
   }
 
@@ -726,6 +739,8 @@ final class AppModel {
           message:
             "The app could not verify the gateway’s production features. Saved reviews remain on this phone and will retry after the gateway reconnects."
         )
+      case .gatewayTokenRejected:
+        return Self.tokenRejectedNotice
       case .gatewayCapabilityUnavailable(let name, let status):
         return AppFailureNotice(
           kind: .server,
@@ -761,7 +776,10 @@ final class AppModel {
     if let apiError = error as? APIClientError,
       case .httpStatus(let failure) = apiError
     {
-      if failure.statusCode == 401 || failure.statusCode == 403 {
+      if failure.statusCode == 401 {
+        return Self.tokenRejectedNotice
+      }
+      if failure.statusCode == 403 {
         return AppFailureNotice(
           kind: .authentication,
           title: "Gateway access required",
@@ -790,6 +808,13 @@ final class AppModel {
       message: "Try again. Previously loaded events remain available."
     )
   }
+
+  nonisolated static let tokenRejectedNotice = AppFailureNotice(
+    kind: .authentication,
+    title: "Token missing or wrong",
+    message:
+      "The backend answered 401. Open Live or Zones, tap the gear button and enter the backend's DASHBOARD_TOKEN. Saved reviews remain on this phone."
+  )
 
   nonisolated private static func localStorageFailure() -> AppFailureNotice {
     AppFailureNotice(

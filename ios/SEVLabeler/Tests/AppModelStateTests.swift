@@ -187,7 +187,7 @@ struct AppModelStateTests {
       clipRepositoryFactory: factory,
       gatewayAPIClientFactory: { _ in client }
     )
-    let endpoint = try GatewayEndpoint("http://100.64.0.10:8002")
+    let endpoint = try GatewayEndpoint("http://100.64.0.10:8080")
 
     #expect(!model.supportsClipPlayback)
     await model.configureProductionGateway(endpoint)

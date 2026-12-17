@@ -409,7 +409,7 @@ struct OperationsModelsTests {
     let suite = "ZoneDraftTests-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let endpoint = try GatewayEndpoint("http://100.64.0.10:8002")
+    let endpoint = try GatewayEndpoint("http://100.64.0.10:8080")
     let document = try ZoneSpecDocument(data: sampleZoneSpec)
     let draft = ZoneDraft(
       eTag: "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",

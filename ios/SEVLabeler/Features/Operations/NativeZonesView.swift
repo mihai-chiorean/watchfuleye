@@ -22,6 +22,7 @@ struct NativeZonesView: View {
               endpoint: endpoint,
               usesLandscapeWorkspace: usesLandscapeWorkspace
             )
+            .id(endpoint)
           } else {
             AppPalette.background
           }
@@ -528,7 +529,10 @@ private final class NativeZoneEditorModel {
       return
     } catch {
       guard generation == loadGeneration else { return }
-      if document == nil {
+      if (error as? GatewayOperationsError)?.isUnauthorized == true {
+        message =
+          "Token missing or wrong. The backend answered 401; enter its token in the backend settings."
+      } else if document == nil {
         message =
           "The gateway did not provide a verified ZoneSpec. Check the private connection and try again."
       } else if isDirty {
@@ -778,7 +782,9 @@ private final class NativeZoneEditorModel {
       case .httpStatus(502), .httpStatus(503), .httpStatus(504):
         return "A fresh camera sample is unavailable. The last verified alignment remains visible; try again when the camera reconnects."
       case .httpStatus(401), .httpStatus(403):
-        return "Gateway authorization failed. Alignment was not changed."
+        return error == .httpStatus(401)
+          ? "Token missing or wrong. Enter the backend token in settings; alignment was not changed."
+          : "Gateway authorization failed. Alignment was not changed."
       case .staleRegistrationSample:
         return "The detector did not return a newer alignment sample. The last verified alignment remains visible; retrying is safe."
       default:
@@ -807,7 +813,9 @@ private final class NativeZoneEditorModel {
     }
     switch error {
     case .httpStatus(401), .httpStatus(403):
-      return "Gateway authorization failed. The local draft remains on this phone."
+      return error == .httpStatus(401)
+        ? "Token missing or wrong. Enter the backend token in settings; the local draft remains on this phone."
+        : "Gateway authorization failed. The local draft remains on this phone."
     case .httpStatus(409):
       return "Save conflict: another editor or revision won. Reload, review, then reapply changes."
     case .httpStatus(428), .missingETag:

@@ -41,7 +41,10 @@ protocol ClipProviding: Sendable {
 
 /// Builds the only supported clip transport: an actor-owned download through
 /// the configured private dashboard backend. It deliberately accepts no direct
-/// camera address and carries no credentials in app configuration.
+/// camera address. The backend token, if any, travels only as an
+/// Authorization header to that origin. URLSession resume data embeds the
+/// original request and its headers, so with a token the resume data stays
+/// in memory instead of the protected on-disk store.
 struct GatewayClipRepositoryFactory: Sendable {
   let storageDirectory: URL
 
@@ -50,12 +53,16 @@ struct GatewayClipRepositoryFactory: Sendable {
     maximumBytes: Int64 = ClipTransferPolicy.defaultMVP.maximumBytes
   ) -> (any ClipProviding)? {
     guard let endpoint else { return nil }
-    let resumeStore = ProtectedClipResumeStore(
-      directory: storageDirectory.appending(path: "Resume", directoryHint: .isDirectory)
-    )
+    let resumeStore: any ClipResumeDataStoring =
+      endpoint.accessToken == nil
+      ? ProtectedClipResumeStore(
+        directory: storageDirectory.appending(path: "Resume", directoryHint: .isDirectory)
+      )
+      : InMemoryClipResumeStore()
     guard
       let downloader = try? URLSessionClipDownloader(
         baseURL: endpoint.baseURL,
+        accessToken: endpoint.accessToken,
         allowsInsecureHTTP: endpoint.baseURL.scheme?.lowercased() == "http",
         resumeStore: resumeStore,
         policy: ClipTransferPolicy(
@@ -238,7 +245,7 @@ struct ClipTransferPolicy: Sendable, Equatable {
 
 actor URLSessionClipDownloader: ClipDownloading {
   private let baseURL: URL
-  private let authorizationHeader: String?
+  private let authorization: GatewayAuthorization
   private let allowsInsecureHTTP: Bool
   private let session: URLSession
   private let resumeStore: (any ClipResumeDataStoring)?
@@ -247,7 +254,7 @@ actor URLSessionClipDownloader: ClipDownloading {
 
   init(
     baseURL: URL,
-    authorizationHeader: String? = nil,
+    accessToken: GatewayAccessToken? = nil,
     allowsInsecureHTTP: Bool = false,
     configuration: URLSessionConfiguration = .ephemeral,
     resumeStore: (any ClipResumeDataStoring)? = nil,
@@ -261,14 +268,15 @@ actor URLSessionClipDownloader: ClipDownloading {
     }
 
     self.baseURL = baseURL
-    self.authorizationHeader = authorizationHeader
+    let authorization = GatewayAuthorization(origin: baseURL, accessToken: accessToken)
+    self.authorization = authorization
     self.allowsInsecureHTTP = allowsInsecureHTTP
     self.resumeStore = resumeStore
     self.policy = policy
     configuration.httpMaximumConnectionsPerHost = policy.maximumConcurrentDownloads
     configuration.timeoutIntervalForRequest = min(configuration.timeoutIntervalForRequest, 60)
     configuration.timeoutIntervalForResource = min(configuration.timeoutIntervalForResource, 300)
-    session = URLSession(configuration: configuration)
+    session = authorization.makeSession(configuration: configuration)
   }
 
   deinit {
@@ -292,9 +300,7 @@ actor URLSessionClipDownloader: ClipDownloading {
     var request = URLRequest(url: url)
     request.httpMethod = "GET"
     request.setValue("video/*", forHTTPHeaderField: "Accept")
-    if let authorizationHeader {
-      request.setValue(authorizationHeader, forHTTPHeaderField: "Authorization")
-    }
+    authorization.authorize(&request)
 
     let transferResult: (URL, URLResponse)
     do {
@@ -595,6 +601,17 @@ actor ProtectedClipCache: ClipCaching {
   }
 }
 
+/// Resume data kept only for the life of the app process. Used when a token is
+/// configured, because resume data carries the request's Authorization header.
+actor InMemoryClipResumeStore: ClipResumeDataStoring {
+  private var values: [String: Data] = [:]
+
+  func resumeData(for eventKey: String) -> Data? { values[eventKey] }
+  func saveResumeData(_ data: Data, for eventKey: String) { values[eventKey] = data }
+  func clearResumeData(for eventKey: String) { values[eventKey] = nil }
+  func clearAllResumeData() { values = [:] }
+}
+
 actor ProtectedClipResumeStore: ClipResumeDataStoring {
   private let directory: URL
   private let fileManager: FileManager
@@ -734,6 +751,9 @@ enum ClipFailureReason: Sendable, Equatable {
   case connectionInterrupted
   case resumeRestartRequired
   case accessDenied
+  /// `401`: the backend token is missing or wrong. Retrying cannot help;
+  /// saving a new token rebuilds the clip transport.
+  case tokenRejected
   case noLongerAvailable
   case gatewayUnavailable
   case unsafeLocation
@@ -747,7 +767,7 @@ enum ClipFailureReason: Sendable, Equatable {
     case .connectionInterrupted, .resumeRestartRequired, .accessDenied, .gatewayUnavailable,
       .invalidContent, .protectedStorage, .unknown:
       true
-    case .unavailable, .noLongerAvailable, .unsafeLocation, .tooLarge:
+    case .unavailable, .tokenRejected, .noLongerAvailable, .unsafeLocation, .tooLarge:
       false
     }
   }
@@ -760,7 +780,8 @@ enum ClipFailureReason: Sendable, Equatable {
       case .unavailable: .unavailable
       case .invalidGatewayURL, .invalidPlaybackURL, .crossOriginPlaybackURL, .insecureTransport:
         .unsafeLocation
-      case .httpStatus(let status) where status == 401 || status == 403: .accessDenied
+      case .httpStatus(401): .tokenRejected
+      case .httpStatus(403): .accessDenied
       case .httpStatus(let status) where status == 404 || status == 410: .noLongerAvailable
       case .httpStatus(let status)
       where status == 408 || status == 429

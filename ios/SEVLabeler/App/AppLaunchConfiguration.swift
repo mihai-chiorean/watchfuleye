@@ -35,6 +35,7 @@ enum EventInboxUnavailableError: Error, Sendable, Equatable {
   case productionIntegrationNotConfigured
   case gatewayConfigurationInvalid
   case gatewayBootstrapUnavailable
+  case gatewayTokenRejected
   case gatewayCapabilityUnavailable(name: String, status: String)
 }
 
@@ -68,6 +69,7 @@ enum EventInboxRepositoryFactory {
   static func makeGatewayAPIClient(for endpoint: GatewayEndpoint) throws -> APIClient {
     try APIClient(
       baseURL: endpoint.baseURL,
+      accessToken: endpoint.accessToken,
       allowsInsecureHTTP: endpoint.baseURL.scheme?.lowercased() == "http"
     )
   }

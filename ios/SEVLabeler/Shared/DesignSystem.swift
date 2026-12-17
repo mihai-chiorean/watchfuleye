@@ -302,7 +302,7 @@ extension PendingFeedback {
         ? "The review is safe on this phone and will retry after the gateway recovers."
         : "The gateway rejected retrying this operation. The review remains local."
     case .authentication:
-      "Gateway access is required before this review can sync. Automatic retries are paused."
+      "Token missing or wrong: the backend answered 401. Enter its token in the backend settings; automatic retries are paused."
     case .forbidden: "The gateway refused this write. Automatic retries are paused."
     case .validation:
       "The gateway rejected this review. Reopen it, check the fields, and save a new attempt."

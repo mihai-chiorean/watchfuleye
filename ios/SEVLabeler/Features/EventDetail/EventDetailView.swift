@@ -722,6 +722,7 @@ private struct ProtectedClipView: View {
     case .connectionInterrupted: "Clip connection interrupted"
     case .resumeRestartRequired: "Clip download must restart"
     case .accessDenied: "Clip access required"
+    case .tokenRejected: "Token missing or wrong"
     case .noLongerAvailable: "Clip is no longer available"
     case .gatewayUnavailable: "Clip service temporarily unavailable"
     case .unsafeLocation: "Clip blocked for safety"
@@ -740,6 +741,8 @@ private struct ProtectedClipView: View {
     case .resumeRestartRequired:
       "The saved partial download could not be reused and was discarded. Retry starts from the beginning."
     case .accessDenied: "Reconnect to the authorized private gateway before trying again."
+    case .tokenRejected:
+      "The backend answered 401. Enter its token in the backend settings (gear button in Live or Zones)."
     case .noLongerAvailable: "The recording is missing or expired; retrying will not recreate it."
     case .gatewayUnavailable: "The gateway timed out or is recovering. Retry when it is reachable."
     case .unsafeLocation: "The app refused a non-private, insecure, or cross-origin clip address."

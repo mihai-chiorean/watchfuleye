@@ -29,7 +29,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
     configuration: URLSessionConfiguration = .ephemeral
   ) {
     self.endpoint = endpoint
-    session = URLSession(configuration: configuration)
+    session = endpoint.authorization.makeSession(configuration: configuration)
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     self.decoder = decoder
@@ -42,7 +42,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   func consumeDetections(
     _ receive: @escaping @Sendable (DetectionFrame) async -> Void
   ) async throws {
-    var request = URLRequest(url: endpoint.detectionStreamURL)
+    var request = endpoint.authorization.request(for: endpoint.detectionStreamURL)
     request.timeoutInterval = 20
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
 
@@ -65,7 +65,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   }
 
   func loadZoneSpec() async throws -> ZoneSpecResponse {
-    var request = URLRequest(url: endpoint.zoneSpecURL)
+    var request = endpoint.authorization.request(for: endpoint.zoneSpecURL)
     request.timeoutInterval = 15
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let (data, response) = try await session.data(for: request)
@@ -77,7 +77,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   }
 
   func loadZoneRuntimeStatus() async throws -> ZoneRuntimeStatus {
-    var request = URLRequest(url: endpoint.zoneRuntimeStatusURL)
+    var request = endpoint.authorization.request(for: endpoint.zoneRuntimeStatusURL)
     request.timeoutInterval = 12
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let (data, response) = try await session.data(for: request)
@@ -86,7 +86,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   }
 
   func loadZoneBaseline(fresh: Bool = false) async throws -> Data {
-    var request = URLRequest(url: endpoint.zoneBaselineURL(fresh: fresh))
+    var request = endpoint.authorization.request(for: endpoint.zoneBaselineURL(fresh: fresh))
     request.timeoutInterval = 15
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let (data, response) = try await session.data(for: request)
@@ -98,7 +98,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   }
 
   func loadZoneRegistration() async throws -> ZoneRegistrationReport {
-    var request = URLRequest(url: endpoint.zoneRegistrationURL)
+    var request = endpoint.authorization.request(for: endpoint.zoneRegistrationURL)
     request.timeoutInterval = 12
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let (data, response) = try await session.data(for: request)
@@ -107,7 +107,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
   }
 
   func requestZoneRegistrationSample() async throws -> ZoneRegistrationSampleRequest {
-    var request = URLRequest(url: endpoint.zoneRegistrationSampleURL)
+    var request = endpoint.authorization.request(for: endpoint.zoneRegistrationSampleURL)
     request.httpMethod = "POST"
     request.timeoutInterval = 12
     request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -120,7 +120,7 @@ actor GatewayOperationsClient: LiveGatewayServing, ZoneGatewayServing {
     -> ZoneSaveResponse
   {
     guard Self.isStrongETag(eTag) else { throw GatewayOperationsError.missingETag }
-    var request = URLRequest(url: endpoint.zoneSpecURL)
+    var request = endpoint.authorization.request(for: endpoint.zoneSpecURL)
     request.httpMethod = "PUT"
     request.timeoutInterval = 30
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
