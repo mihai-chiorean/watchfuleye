@@ -109,6 +109,16 @@ struct Detector: AsyncParsableCommand {
             "content_sha256": "\(zoneAck.contentSha256)",
         ])
 
+        // Which class id is the person depends on the model. An unresolvable
+        // CLASS_PERSON is a startup error.
+        let classMapping = try DetectorClassMapping(
+            environment: ProcessInfo.processInfo.environment,
+            labels: try ClassLabels.load(environment: ProcessInfo.processInfo.environment)
+        )
+        logger.info("Class mapping resolved", metadata: [
+            "person_class_id": "\(classMapping.person)",
+        ])
+
         // DETECTIONS_MQTT=1 also publishes the SSE payload bytes to MQTT.
         let mqttPublisher: MQTTDetectionsPublisher?
         if let mqttConfig = MQTTDetectionsConfig.fromEnvironment() {
@@ -228,6 +238,7 @@ struct Detector: AsyncParsableCommand {
                         sceneValidityChecker: sceneValidityChecker,
                         imageQualityMonitor: imageQualityMonitor,
                         globalChangeGuard: globalChangeGuard,
+                        personClassId: classMapping.person,
                         trackerEvidenceMode: trackerEvidenceMode,
                         rawRTPCorrelationMode: rawRTPCorrelationMode,
                         overlayIdentityMode: overlayIdentityMode,
@@ -266,6 +277,7 @@ private func runStreamDetectionLoop(
     sceneValidityChecker: SceneValidityChecker,
     imageQualityMonitor: ImageQualityMonitor,
     globalChangeGuard: GlobalChangeGuard,
+    personClassId: Int,
     trackerEvidenceMode: TrackerEvidenceMode,
     rawRTPCorrelationMode: RawRTPCorrelationMode,
     overlayIdentityMode: OverlayIdentityMode,
@@ -290,7 +302,6 @@ private func runStreamDetectionLoop(
             ($0, trackerShadowTracksGauge(stream: stream.name, state: $0.wireName))
         }
     )
-    let personClassId = 3  // "person" in labels.txt.
     let interFrameInterval = interFrameIntervalHistogram(stream: stream.name)
     let decodeLatency = decodeLatencyHistogram(stream: stream.name)
     let streammuxLatency = streammuxLatencyHistogram(stream: stream.name)

@@ -10,8 +10,10 @@
 //     observable cover-state change, strong local change with motion, or
 //     motion and bike departure. Posture and track loss are supporting-only.
 //
-// Class IDs follow labels.txt (not COCO): covered_motorcycle=0,
-// uncovered_motorcycle=1, person=3.
+// Class IDs default to the 11-class labels.txt (not COCO):
+// covered_motorcycle=0, uncovered_motorcycle=1, person=3. CLASS_PERSON,
+// CLASS_COVERED_MOTORCYCLE, CLASS_UNCOVERED_MOTORCYCLE and CLASS_OCCLUDERS
+// remap them for another model (classmap.go).
 //
 // Frame schema (detector DetectionBroadcaster.swift):
 //
@@ -52,7 +54,8 @@ import (
 	"github.com/mihai-chiorean/watchfuleye/notifier/restartcheckpoint"
 )
 
-// Class IDs from labels.txt. Both motorcycle variants feed the bike FSM.
+// Default class IDs, from the 11-class labels.txt; classmap.go resolves the
+// ones in use. Both motorcycle variants feed the bike FSM.
 const (
 	classCoveredMotorcycle   = 0
 	classUncoveredMotorcycle = 1
@@ -64,11 +67,6 @@ const (
 	detectorUncoveredMotorcycleConfidenceMin = 0.45
 	detectorPersonConfidenceMin              = 0.25
 )
-
-// isBikeClass returns true for either motorcycle variant.
-func isBikeClass(classID int) bool {
-	return classID == classCoveredMotorcycle || classID == classUncoveredMotorcycle
-}
 
 // Tunables for the presence-detection state machines.
 const (
@@ -170,6 +168,17 @@ type config struct {
 	// the validity-aware candidate without authoritative sinks; "active" makes
 	// that candidate authoritative.
 	MotorcycleObservationMode string
+	// Classes maps alert roles to the model's class ids (classmap.go). Nil
+	// means the default label set; main always sets it.
+	Classes *classMapping
+}
+
+// classes returns the class mapping in effect.
+func (c config) classes() classMapping {
+	if c.Classes == nil {
+		return defaultClassMapping()
+	}
+	return *c.Classes
 }
 
 func envOr(k, d string) string {
@@ -873,7 +882,7 @@ func buildMachines(log *slog.Logger, cfg config, hub *eventfeed.Hub, store histo
 		}
 	case motorcycleObservationModeShadow, motorcycleObservationModeActive:
 		observationRuntime, bikeM, err = newMotorcycleObservationRuntime(
-			log, cfg.MotorcycleObservationMode, observationDiagnostics, metrics, bikeSink, time.Now,
+			log, cfg.MotorcycleObservationMode, cfg.classes(), observationDiagnostics, metrics, bikeSink, time.Now,
 		)
 	default:
 		err = &invalidObservationModeError{mode: cfg.MotorcycleObservationMode}
@@ -1097,6 +1106,7 @@ func (p *spatialPipeline) processSpatialFrame(fr frame, arrival, frameAt time.Ti
 // Posture is supporting-only.
 func (p *spatialPipeline) onFrame(z *loadedZones, fr frame, frameAt time.Time) bool {
 	log, cfg := p.log, p.cfg
+	classes := cfg.classes()
 	bikeM, personM := p.bikeM, p.personM
 	interactionAlert, feed, scene, asymmetricShadow := p.interactionAlert, p.feed, p.scene, p.asymmetricShadow
 	// Feed-loss guard (feedloss.go): while the feed is down the machines get no
@@ -1169,7 +1179,7 @@ func (p *spatialPipeline) onFrame(z *loadedZones, fr frame, frameAt time.Time) b
 	var observedBike *interactionevidence.Object
 	var bestRawBike detection // raw-pixel twin of the best registered bike box
 	for i, d := range registeredDetections {
-		if !isBikeClass(d.ClassID) {
+		if !classes.isBike(d.ClassID) {
 			continue
 		}
 		if d.Confidence < cfg.ConfidenceMin {
@@ -1179,11 +1189,7 @@ func (p *spatialPipeline) onFrame(z *loadedZones, fr frame, frameAt time.Time) b
 		if v > bestIoZ {
 			bestIoZ = v
 			bestRawBike = fr.Detections[i]
-			className := "covered_motorcycle"
-			if d.ClassID == classUncoveredMotorcycle {
-				className = "uncovered_motorcycle"
-			}
-			observedBike = &interactionevidence.Object{Class: className, Confidence: d.Confidence, Box: interactionevidence.Rect{X: d.X, Y: d.Y, W: d.W, H: d.H}}
+			observedBike = &interactionevidence.Object{Class: classes.bikeClassName(d.ClassID), Confidence: d.Confidence, Box: interactionevidence.Rect{X: d.X, Y: d.Y, W: d.W, H: d.H}}
 		}
 	}
 
@@ -1239,7 +1245,7 @@ func (p *spatialPipeline) onFrame(z *loadedZones, fr frame, frameAt time.Time) b
 	// lowestHW is the lowest h/w among in-buffer persons (0 == none).
 	var lowestHW float64
 	for _, d := range registeredDetections {
-		if d.ClassID != classPerson {
+		if d.ClassID != classes.Person {
 			continue
 		}
 		if d.Confidence < cfg.ConfidenceMin {
@@ -1380,6 +1386,16 @@ func main() {
 		return
 	}
 
+	// A mapping that does not resolve is a startup error: the notifier would
+	// otherwise alert on the wrong classes.
+	classes, err := loadClassMapping(os.Getenv)
+	if err != nil {
+		log.Error("invalid class mapping", "err", err.Error())
+		logWriter.Close(time.Second)
+		os.Exit(1)
+	}
+	cfg.Classes = &classes
+
 	log.Info(
 		"notifier starting",
 		"ntfy_topic", cfg.NtfyTopic,
@@ -1397,6 +1413,10 @@ func main() {
 		"state_checkpoint_max_age", cfg.StateCheckpointMaxAge,
 		"state_checkpoint_disabled", cfg.StateCheckpointDisabled,
 		"confidence_min", cfg.ConfidenceMin,
+		"class_person", classes.Person,
+		"class_covered_motorcycle", classes.CoveredMotorcycle,
+		"class_uncovered_motorcycle", classes.UncoveredMotorcycle,
+		"class_occluders", fmt.Sprint(classes.Occluders),
 		"dashboard_base_url", cfg.DashboardBaseURL,
 		"motorcycle_observation_mode", cfg.MotorcycleObservationMode,
 		"debug", cfg.Debug,
@@ -1419,6 +1439,7 @@ func main() {
 	hub := eventfeed.NewHub()
 	metrics := &notifierMetrics{}
 	metrics.setConfidenceMin(cfg.ConfidenceMin)
+	metrics.setClasses(classes)
 	observationDiagnostics := &observationDiagnostics{}
 	shadowCfg, shadowCfgErr := loadAsymmetricEMAShadowConfig()
 	var asymmetricShadow *asymmetricEMAShadow

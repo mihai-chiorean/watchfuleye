@@ -22,6 +22,9 @@ type notifierMetrics struct {
 	// Atomic storage keeps the scrape path consistent with the rest of this
 	// struct without adding a lock or a mutable global.
 	confidenceMinBits atomic.Uint64
+	// classes is the class mapping, written once before serving. Nil means
+	// the default label set.
+	classes *classMapping
 
 	clipPinAttempts atomic.Uint64
 	clipPinSuccess  atomic.Uint64
@@ -178,6 +181,13 @@ func (m *notifierMetrics) observeObservationState(status dwellfsm.MachineStatus,
 	}
 	m.observationUnknownSinceNano.Store(unknownSince)
 	m.observationGoneLatencyNano.Store(int64(goneLatency))
+}
+
+// setClasses records the class mapping; call it before serving /metrics.
+func (m *notifierMetrics) setClasses(classes classMapping) {
+	if m != nil {
+		m.classes = &classes
+	}
 }
 
 func (m *notifierMetrics) setConfidenceMin(value float64) {
@@ -401,11 +411,16 @@ func metricsHandler(metrics *notifierMetrics, store historyStore, asymmetricShad
 		// Fixed-cardinality evidence for the confidence ownership boundary. These
 		// detector floors are informational only; the notifier applies only the
 		// separately exported optional extra floor.
-		fmt.Fprint(&out, "# HELP sev_notifier_detector_confidence_floor Detector-owned nvinfer confidence floor for each class consumed by the notifier.\n")
-		fmt.Fprint(&out, "# TYPE sev_notifier_detector_confidence_floor gauge\n")
-		fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"covered_motorcycle\",class_id=\"%d\"} %g\n", classCoveredMotorcycle, detectorCoveredMotorcycleConfidenceMin)
-		fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"uncovered_motorcycle\",class_id=\"%d\"} %g\n", classUncoveredMotorcycle, detectorUncoveredMotorcycleConfidenceMin)
-		fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"person\",class_id=\"%d\"} %g\n", classPerson, detectorPersonConfidenceMin)
+		// The floors mirror the nvinfer_config.txt shipped for the default
+		// label set. With another class mapping the detector's config is not
+		// known here, so the series is left out rather than reported wrong.
+		if metrics == nil || metrics.classes == nil || metrics.classes.isDefault() {
+			fmt.Fprint(&out, "# HELP sev_notifier_detector_confidence_floor Detector-owned nvinfer confidence floor for each class consumed by the notifier.\n")
+			fmt.Fprint(&out, "# TYPE sev_notifier_detector_confidence_floor gauge\n")
+			fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"covered_motorcycle\",class_id=\"%d\"} %g\n", classCoveredMotorcycle, detectorCoveredMotorcycleConfidenceMin)
+			fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"uncovered_motorcycle\",class_id=\"%d\"} %g\n", classUncoveredMotorcycle, detectorUncoveredMotorcycleConfidenceMin)
+			fmt.Fprintf(&out, "sev_notifier_detector_confidence_floor{class=\"person\",class_id=\"%d\"} %g\n", classPerson, detectorPersonConfidenceMin)
+		}
 		fmt.Fprint(&out, "# HELP sev_notifier_confidence_extra_floor Optional global confidence floor applied after detector admission.\n")
 		fmt.Fprint(&out, "# TYPE sev_notifier_confidence_extra_floor gauge\n")
 		fmt.Fprintf(&out, "sev_notifier_confidence_extra_floor %g\n", metrics.confidenceMin())
