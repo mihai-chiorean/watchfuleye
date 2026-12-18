@@ -216,7 +216,7 @@ October 2026 the detector runs on stock JetPack.
 | [`dashboard/`](dashboard/) | Optional web dashboard and the iPhone app's HTTP API: a Go server and a static page (live view, events, clips, snooze, zone editor) |
 | [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips and an optional description service, plus `.env.example` and a no-camera sample overlay |
 | [`docs/`](docs/) | [Architecture](docs/architecture.md) and [Swift tour](docs/swift-tour.md) |
-| [`ios/`](ios/) | SwiftUI iPhone app (`SEVLabeler`) for reviewing alert events, playing clips and editing zones, plus the `SEVSchema` package. It talks only to the dashboard backend in `dashboard/`, with that backend's token. Its live-video tab needs a TURN relay path that is not public yet, so it shows live video as unavailable. Not built or tested in Xcode since the export; see its README |
+| [`ios/`](ios/) | SwiftUI iPhone app (`SEVLabeler`) for reviewing alert events, playing clips and editing zones, plus the `SEVSchema` package. It talks only to the dashboard backend in `dashboard/`, with that backend's token. Its live-video tab needs a TURN relay path that is not public yet, so it shows live video as unavailable. Built and unit-tested for the iOS simulator with Xcode 27.2, not yet run on a phone; see its README |
 
 ## Earlier version
 
