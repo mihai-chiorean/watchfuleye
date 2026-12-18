@@ -154,13 +154,16 @@ final class GatewayRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
     self.authorization = authorization
   }
 
+  // The completion-handler form, not the `async` one: Swift 6.4 (Xcode 27.2)
+  // crashes in SILGen emitting the Objective-C thunk for the async variant.
   func urlSession(
     _ session: URLSession,
     task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse,
-    newRequest request: URLRequest
-  ) async -> URLRequest? {
-    authorization.redirectedRequest(request)
+    newRequest request: URLRequest,
+    completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(authorization.redirectedRequest(request))
   }
 }
 

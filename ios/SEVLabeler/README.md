@@ -43,7 +43,13 @@ app's display name is "Edge Vision".
 ## Requirements
 
 - A Mac with Xcode 26 or later (the reference build used Xcode 26.6 and the
-  iOS 26.5 SDK). The app targets iOS 17.0, iPhone only.
+  iOS 26.5 SDK; this copy has been built with Xcode 27.2, see
+  [What has been verified](#what-has-been-verified)). The app targets iOS 17.0,
+  iPhone only.
+- Xcode's Metal Toolchain component, which compiles the overlay shader
+  (`Core/LiveOverlay/OverlayShaders.metal`). If the build stops with "missing
+  Metal Toolchain", install it with `xcodebuild -downloadComponent
+  MetalToolchain`.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) to generate the Xcode
   project from `project.yml`.
 - `WebRTC.xcframework`, built by you; see [Vendor/README.md](Vendor/README.md).
@@ -221,14 +227,23 @@ After generating the project and adding the framework:
 xcodebuild test \
   -project SEVLabeler.xcodeproj \
   -scheme SEVLabeler \
-  -destination 'platform=iOS Simulator,name=iPhone 16'
+  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  CODE_SIGNING_ALLOWED=NO
 ```
+
+Use any iPhone simulator you have installed. The tests need no signing and no
+backend, and they use an in-memory token store, never the Keychain.
 
 The `SEVSchema` package tests run anywhere Swift 6.2 runs, including Linux:
 
 ```sh
 cd ios/SEVSchema && swift test
 ```
+
+On a Mac, run them with Xcode's toolchain (`xcrun swift test`) if another
+Swift toolchain comes first on your `PATH`. A standalone toolchain older than
+Xcode's cannot load Xcode's `Testing` module and the build fails with errors
+about `Testing.swiftmodule`.
 
 ## Dependencies
 
@@ -241,46 +256,50 @@ Everything else is Apple system frameworks (SwiftUI, UIKit, Observation,
 AVFoundation, AVKit, MetalKit, CoreImage, CryptoKit, Network, OSLog, Security). There are no Swift
 Package Manager dependencies from outside this repository.
 
+## What has been verified
+
+This copy of the app was prepared on Linux and then built and tested on a Mac
+with **Xcode 27.2** (Swift 6.4.2, macOS 27.3), for the iOS simulator only,
+without code signing:
+
+- The `SEVLabeler` app and the `SEVLabelerTests` target build in Debug, and the
+  app builds in Release, for the iOS simulator (`CODE_SIGNING_ALLOWED=NO`), with
+  `WebRTC.xcframework` at the reference revision (`Vendor/verify.sh` passed
+  with the reference hashes).
+- All 146 unit tests in 14 suites pass on an iPhone 15 simulator running
+  iOS 17.5 (the deployment target's major version). This includes the tests
+  for the token, the redirect policy, redaction, the in-memory token store,
+  native-live availability and the rewritten synthetic fixtures; none needed
+  changes.
+- The `SEVSchema` package's 4 tests pass with `xcrun swift test` on macOS
+  (Xcode 27.2), and earlier with Swift 6.2.3 on Linux.
+- The first Xcode build found one problem: Swift 6.4.2 crashed while compiling
+  the `async` form of the redirect delegate method in `GatewayRedirectGuard`.
+  It now implements the completion-handler form of the same method, which has
+  the same behavior.
+
+The overlay shader `OverlayShaders.metal` has **not** been compiled: the build
+Mac had no Metal Toolchain, so these builds left the shader out
+(`EXCLUDED_SOURCE_FILE_NAMES=OverlayShaders.metal`). No test loads it.
+
 ## What has not been verified
 
-This copy of the app was prepared on Linux. After the export, it has **not**
-been built, tested or run in Xcode, on a simulator or on a phone. The
-`SEVSchema` package was built and its tests passed with Swift 6.2.3 on Linux.
-Things most likely to need attention on a first build:
-
-- **Renames.** Targets, the module, the scheme and several types were renamed
-  to the `SEV` prefix with a text replacement (`SEVLabeler`, `SEVLabelerTests`,
-  `SEVSchema`, `SEVLabelerApp`). A missed reference shows up as an unresolved
-  name or a failed `@testable import`.
-- **WebRTC.** The framework is not in the repository. Without it the project
-  generates but does not link.
-- **Signing.** The bundle IDs are placeholders and the team is empty. Simulator
+- **A phone.** The app has not run on a device, and no device build has been
+  signed. The bundle IDs are placeholders and the team is empty. Simulator
   builds do not need a team; device builds do.
+- **Running the app.** The app has only been launched as the unit tests' host
+  app. No screen has been checked by hand, and the demo mode has not been
+  tried.
+- **The real Keychain.** Unit tests use an in-memory token store.
+  `KeychainGatewayTokenStore` compiles but has never saved or read a token.
+- **Redirects through `URLSession`.** The tests check the redirect policy and
+  that the guard is the session's delegate, but no test follows a real
+  redirect.
+- **Live video and the shader.** WebRTC links, but no live session has been
+  started, and the Metal shader has not been compiled (see above).
 - **Schema identifiers.** The app expects `swift-edge-vision.*` schema strings.
   A backend that still emits other identifiers will be reported as
   incompatible at bootstrap.
-- **Test fixtures.** The sample events and the zone spec were replaced with
-  synthetic data, and test expectations were updated to match without being
-  run.
-- **Token support** (`Core/Gateway/GatewayAccess.swift`, the settings sheet in
-  `Features/Settings/`, and the changes to every client) was written after the
-  export and has never compiled. Likely trouble spots: Keychain calls in
-  `KeychainGatewayTokenStore` (CF bridging of the query dictionary), the async
-  `URLSessionTaskDelegate` redirect method in `GatewayRedirectGuard` and its
-  `Sendable` conformance, the `GatewaySettings` initializer that now takes a
-  token store, and `.id(endpoint)` on the Live and Zones surfaces now that
-  `GatewayEndpoint` is `Hashable`.
-- **Keychain in tests.** Unit tests use an in-memory token store. The real
-  Keychain store is untested; on the simulator it needs a host app, which the
-  test target has.
-- **Live availability.** The Live tab now waits for the bootstrap capability.
-  `NativeLiveAvailability`, the new `stopped` and `tokenRejected` states in
-  `NativeLiveView.swift`, and the new `ClipFailureReason.tokenRejected` case
-  extend exhaustive `switch` statements; a missed case is a compile error.
-- **Removed web view.** The embedded web dashboard (`EmbeddedDashboardView`, an
-  HLS URL with a stream name the public backend does not serve, and the
-  `dashboardURL` helpers) was deleted with its tests. `GatewaySettingsView`
-  moved to `Features/Settings/`. A leftover reference fails to compile.
 - **Against the public backend.** No request from this app has been made to the
   public `dashboard/` backend. The paths in the endpoint table match its routes
   as read from its source, and the events endpoints need its `MOBILE_*`
