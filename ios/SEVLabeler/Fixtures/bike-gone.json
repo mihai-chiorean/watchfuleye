@@ -1,0 +1,32 @@
+{
+  "schema": "swift-edge-vision.event-detail/v1",
+  "event": {
+    "schema": "swift-edge-vision.event-summary/v1",
+    "event_key": "Ly9jYW1lcmExL21vdG9yY3ljbGUjZ29uZS0x",
+    "event_id": "//camera1/motorcycle#gone-1",
+    "etag": "event-gone-v2",
+    "revision": 2,
+    "occurred_at": "2026-01-15T18:08:00Z",
+    "updated_at": "2026-01-15T18:08:05Z",
+    "occurrence_quality": "exact",
+    "category": "departure_return",
+    "kind": "gone",
+    "alert": null,
+    "stream": {"camera_id": "camera1", "zone_id": "motorcycle-zone", "object_class": "motorcycle", "sequence": 43, "config_rev": "0000000000a1"},
+    "description": {"status": "ready", "text": "The motorcycle left its zone.", "assessment": {"tamper_label": "not_applicable", "tamper_probability": null, "evidence": ["motorcycle departed"]}, "verifier": "unresolved"},
+    "clip": {"status": "partial", "playback_url": "/api/v1/events/Ly9jYW1lcmExL21vdG9yY3ljbGUjZ29uZS0x/clip", "duration_seconds": 62.5, "partial": true},
+    "feedback": {"status": "needs_review", "latest_feedback_id": null}
+  },
+  "fsm_evidence": {
+    "quality": "captured",
+    "captured_at": "2026-01-15T18:08:00Z",
+    "bike": {"state": "absent", "ema": 0.001, "raw": 0.0, "sequence": 43, "smoother": {"kind": "ema", "alpha": 0.05}},
+    "person": {"state": "absent", "ema": 0.04, "raw": 0.0, "sequence": 18, "smoother": {"kind": "time_aware_ema", "tau_seconds": 5.0}},
+    "shadow": {"state": "absent", "ema": 0.001, "baseline_ready": true, "episode_eligible": true, "smoother": {"kind": "asymmetric_ema", "attack_alpha": 0.3, "release_alpha": 0.05}},
+    "zone_spec_sha256": "abababababababababababababababababababababababababababababababab"
+  },
+  "interaction_evidence": null,
+  "timeline": [{"event_key": "Ly9jYW1lcmExL21vdG9yY3ljbGUjZ29uZS0x", "event_id": "//camera1/motorcycle#gone-1", "occurred_at": "2026-01-15T18:08:00Z", "category": "departure_return", "label": "Motorcycle gone"}],
+  "feedback": null,
+  "raw_metadata_url": "/api/v1/events/Ly9jYW1lcmExL21vdG9yY3ljbGUjZ29uZS0x/raw"
+}

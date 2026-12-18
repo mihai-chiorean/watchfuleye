@@ -1,0 +1,25 @@
+{
+  "schema": "swift-edge-vision.event-detail/v1",
+  "event": {
+    "schema": "swift-edge-vision.event-summary/v1",
+    "event_key": "Ly9jYW1lcmExL2NhbWVyYS1mZWVkI2NhbWVyYS1kb3duLTE",
+    "event_id": "//camera1/camera-feed#camera-down-1",
+    "etag": "event-camera-v1",
+    "revision": 1,
+    "occurred_at": "2026-01-15T21:04:47Z",
+    "updated_at": "2026-01-15T21:04:47Z",
+    "occurrence_quality": "exact",
+    "category": "camera_feed",
+    "kind": "absent",
+    "alert": "camera_down",
+    "stream": {"camera_id": "camera1", "zone_id": "camera-feed", "object_class": "camera", "sequence": 0, "config_rev": ""},
+    "description": {"status": "unavailable", "text": null, "assessment": null, "verifier": "not_run"},
+    "clip": {"status": "missing", "playback_url": null, "duration_seconds": null, "partial": false},
+    "feedback": {"status": "needs_review", "latest_feedback_id": null}
+  },
+  "fsm_evidence": {"quality": "unavailable", "reason": "camera feed was down", "bike": null, "person": null, "shadow": null},
+  "interaction_evidence": null,
+  "timeline": [{"event_key": "Ly9jYW1lcmExL2NhbWVyYS1mZWVkI2NhbWVyYS1kb3duLTE", "event_id": "//camera1/camera-feed#camera-down-1", "occurred_at": "2026-01-15T21:04:47Z", "category": "camera_feed", "label": "Camera feed lost"}],
+  "feedback": null,
+  "raw_metadata_url": "/api/v1/events/Ly9jYW1lcmExL2NhbWVyYS1mZWVkI2NhbWVyYS1kb3duLTE/raw"
+}

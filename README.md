@@ -192,8 +192,10 @@ October 2026 the detector runs on stock JetPack.
 - **Model weights.** Bring your own YOLO26-style end-to-end ONNX matching
   `labels.txt`. The model used in production was trained on private footage of
   a private property.
-- **The iPhone app.** It is a SwiftUI client for reviewing alerts, playing
-  clips and editing zones. It is not ready to publish yet and will follow later.
+- **Binaries for the iPhone app.** The app's source is in [`ios/`](ios/), but
+  its WebRTC framework and the generated Xcode project are not in the
+  repository. Build the framework and generate the project as described in
+  [`ios/SEVLabeler/README.md`](ios/SEVLabeler/README.md).
 - **The description model's engines.** The description service is here
   ([`describe/`](describe/)), but its TensorRT engines are built per board and
   are not in the repository.
@@ -214,6 +216,7 @@ October 2026 the detector runs on stock JetPack.
 | [`dashboard/`](dashboard/) | Optional web dashboard and the iPhone app's HTTP API: a Go server and a static page (live view, events, clips, snooze, zone editor) |
 | [`deploy/`](deploy/) | Docker Compose for the relay, broker, detector and notifier, an optional recorder for clips and an optional description service, plus `.env.example` and a no-camera sample overlay |
 | [`docs/`](docs/) | [Architecture](docs/architecture.md) and [Swift tour](docs/swift-tour.md) |
+| [`ios/`](ios/) | SwiftUI iPhone app (`SEVLabeler`) for reviewing alert events, playing clips and editing zones, plus the `SEVSchema` package. It talks only to the dashboard backend in `dashboard/`, with that backend's token. Its live-video tab needs a TURN relay path that is not public yet, so it shows live video as unavailable. Not built or tested in Xcode since the export; see its README |
 
 ## Earlier version
 

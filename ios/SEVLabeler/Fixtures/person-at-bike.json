@@ -1,0 +1,33 @@
+{
+  "schema": "swift-edge-vision.event-detail/v1",
+  "event": {
+    "schema": "swift-edge-vision.event-summary/v1",
+    "event_key": "Ly9jYW1lcmExL3BlcnNvbiNwZXJzb24tYXQtYmlrZS0x",
+    "event_id": "//camera1/person#person-at-bike-1",
+    "etag": "event-person-v1",
+    "revision": 1,
+    "occurred_at": "2026-01-15T18:07:00Z",
+    "updated_at": "2026-01-15T18:07:00Z",
+    "occurrence_quality": "legacy_fallback",
+    "category": "presence",
+    "kind": "present",
+    "alert": "person_at_bike",
+    "stream": {"camera_id": "camera1", "zone_id": "motorcycle-buffer-zone", "object_class": "person", "sequence": 17, "config_rev": "0000000000a1"},
+    "description": {"status": "pending", "text": null, "assessment": null, "verifier": "not_run"},
+    "clip": {"status": "ready", "playback_url": "/api/v1/events/Ly9jYW1lcmExL3BlcnNvbiNwZXJzb24tYXQtYmlrZS0x/clip", "duration_seconds": 30.0, "partial": false},
+    "feedback": {"status": "needs_review", "latest_feedback_id": null}
+  },
+  "fsm_evidence": {
+    "quality": "reconstructed",
+    "reconstruction_window": {"from": "2026-01-15T18:06:45Z", "to": "2026-01-15T18:07:15Z"},
+    "reason": "event predates dual-machine snapshots",
+    "bike": {"state": "present", "ema": 0.61, "raw": 0.58, "sequence": 41, "smoother": {"kind": "ema", "alpha": 0.05}},
+    "person": {"state": "present", "ema": 0.73, "raw": 1.0, "sequence": 17, "smoother": {"kind": "time_aware_ema", "tau_seconds": 5.0}},
+    "shadow": null,
+    "zone_spec_sha256": "abababababababababababababababababababababababababababababababab"
+  },
+  "interaction_evidence": null,
+  "timeline": [{"event_key": "Ly9jYW1lcmExL3BlcnNvbiNwZXJzb24tYXQtYmlrZS0x", "event_id": "//camera1/person#person-at-bike-1", "occurred_at": "2026-01-15T18:07:00Z", "category": "presence", "label": "Person at motorcycle"}],
+  "feedback": null,
+  "raw_metadata_url": "/api/v1/events/Ly9jYW1lcmExL3BlcnNvbiNwZXJzb24tYXQtYmlrZS0x/raw"
+}
