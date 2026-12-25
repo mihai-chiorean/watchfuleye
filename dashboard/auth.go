@@ -80,12 +80,15 @@ func (m *authMiddleware) Wrap(next http.Handler) http.Handler {
 		token, ok := bearerToken(r.Header.Get("Authorization"))
 		if !ok {
 			// EventSource and WebSocket cannot set an Authorization header, so
-			// safe requests (GET, WS upgrades) may carry the token as
-			// ?access_token=. Mutating methods go through fetch, which can set
-			// the header, and are not allowed to put the token in the URL. The
+			// safe requests (GET and HEAD; a WebSocket upgrade is always a GET)
+			// may carry the token as ?access_token=. Mutating methods go through
+			// fetch, which can set the header, and are not allowed to put the
+			// token in the URL, whatever Upgrade headers they carry. The
 			// upstream forwarders strip access_token before proxying (proxy.go,
 			// ws.go) so it never reaches the device services.
-			if isWSUpgrade(r) || r.Method == http.MethodGet || r.Method == http.MethodHead {
+			// isWSUpgrade is deliberately not consulted: it would admit a POST
+			// or PUT that merely carries Upgrade headers.
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
 				if qt := r.URL.Query().Get("access_token"); qt != "" {
 					token, ok = qt, true
 				}

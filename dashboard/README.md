@@ -136,6 +136,8 @@ does not protect them; keep `PUBLISH_ADDR=127.0.0.1` for those.
 | `SNOOZE_ACTION_SECRET` | empty | Same value as the notifier's; empty disables `/api/snooze/action` |
 | `GO2RTC_API_USERNAME`, `GO2RTC_API_PASSWORD` | empty | If go2rtc's API has basic auth |
 | `MAX_SSE_CONSUMERS` | `20` | Concurrent detections streams |
+| `LIVE_CANDIDATE_HOST` | empty: native live off | Private IPv4 address of the host on the LAN; turns on native live video in direct mode (below). Needs `AUTH_MODE=token`. Anything other than a 10/8, 172.16/12 or 192.168/16 address, or `AUTH_MODE=none`, stops startup |
+| `LIVE_WEBRTC_PORT` | `8555` | Port of that address that go2rtc's WebRTC media uses |
 | `MOBILE_EVENTS_ENABLED` | `0` | `1` serves `/api/v1/events*` (needs `HISTORY_V2_TOKEN`) |
 | `MOBILE_EVENT_CLIPS_ENABLED` | `0` | `1` serves `/api/v1/events/{key}/clip` (needs events) |
 | `MOBILE_EVENT_CLIP_PATH` | `camera` | Recorder path for clips |
@@ -153,13 +155,24 @@ does not protect them; keep `PUBLISH_ADDR=127.0.0.1` for those.
 |---|---|
 | `/`, `/*.js` | The static page |
 | `/detector/*` | Detector, read-only: `GET`/`HEAD` on any path (`healthz`, `metrics`, `api/detections/stream`, `api/zones/registration`, ...), plus `POST api/zones/registration/sample`. Other methods get `405`. |
-| `/webrtc/*` | go2rtc, live video only: `api/ws?src=camera` (MSE), `api/webrtc?src=camera` (WHEP), HLS. Admin routes and other sources are refused. |
+| `/webrtc/*` | go2rtc, live video only: `api/ws?src=camera` (MSE), `api/webrtc?src=camera` (WHEP), HLS. Admin routes and other sources are refused. A WHEP offer must be `application/sdp` with exactly one media section, `m=video` with `a=recvonly`; anything else gets `415` or `422` (go2rtc would otherwise take the client as a producer of the camera stream). |
 | `/api/events/stream`, `/api/events/history` | Notifier event feed and history |
 | `/api/snooze` (GET, POST), `/api/snooze/clear` (POST), `/api/snooze/action` (POST) | Notifier snooze |
 | `/api/labels` | The detector's class names from `LABELS_PATH` (`404` when unset) |
 | `/clips/get`, `/clips/list`, `/clips/pinned/{id}` | Recorder playback, notifier pinned clips |
 | `/zones/spec.json` (GET, PUT with `If-Match`), `/zones/status`, `/zones/baseline.jpg` | Zone editing |
 | `/api/v1/*` | iPhone app API, below |
+
+**What the proxy cannot check on `/webrtc/api/ws`.** The WebSocket is
+tunnelled byte for byte, so the proxy does not see its messages. The upstream
+query is rebuilt to `src=camera` only, and in go2rtc 1.9.14 a WebSocket client
+is a stream *producer* only when its query names `dst=`, so a client of this
+route is always a consumer: it cannot publish into the camera stream. It can
+still, over WebRTC-on-WebSocket messages, give go2rtc its own ICE servers and
+its own candidates, which makes go2rtc contact addresses the client chose
+(including addresses on the compose network). Only clients that pass the
+dashboard's auth can do that; the dashboard page itself uses this route for
+MSE only.
 
 ### Zone saves
 
@@ -213,30 +226,158 @@ MOBILE_FEEDBACK_ENABLED=1
 
 | Method | Path | Status in this build |
 |---|---|---|
-| GET | `/api/v1/bootstrap` | Served. Capabilities `events`, `event_clip`, `feedback`, `inbox_dispositions` read `ready`, `disabled` or `unavailable` from the settings above. `native_live` is always `disabled`. |
+| GET | `/api/v1/bootstrap` | Served. Capabilities `events`, `event_clip`, `feedback`, `inbox_dispositions` read `ready`, `disabled` or `unavailable` from the settings above. `native_live` is `ready` in direct mode when `LIVE_CANDIDATE_HOST` is set, else `disabled`. |
 | GET | `/api/v1/events?limit=&alert_only=` | Served when `events` is `ready`, else a typed `503`. |
 | GET | `/api/v1/events/{event_key}` | Same. |
 | GET | `/api/v1/events/{event_key}/clip` | Served when `event_clip` is `ready`. Downloads from the recorder, so it needs the `recording` profile. Each clip (up to 64 MiB) is held in memory, so at most two download at once; a third gets a retryable `503` `clip_busy`. |
 | PUT | `/api/v1/feedback/{operation_id}` | Served when `feedback` is `ready`. Idempotent; stored in `MOBILE_FEEDBACK_DB_PATH`. |
 | GET, PUT | `/api/v1/inbox/dispositions[/{operation_id}]` | Served with feedback. |
 | POST | `/api/v1/client-diagnostics` | Served. Logged, rate-limited per client, answers `204`. |
-| GET | `/api/v1/live/turn-credentials` | Not served: typed `503` `native_live_unavailable`, `Cache-Control: no-store`. |
-| POST | `/api/v1/live/whep` | Not served: the same `503`. |
+| GET | `/api/v1/live/turn-credentials` | Never served (no TURN relay): typed `503` `native_live_unavailable`, `Cache-Control: no-store`. |
+| POST | `/api/v1/live/whep` | Served in direct mode (below); otherwise the same `503`. |
 | GET | `/detector/api/detections/stream` | Served (proxied). |
 | GET, PUT | `/zones/spec.json` | Served when `ZONE_SPEC_PATH` is set. |
 | GET | `/zones/status`, `/zones/baseline.jpg[?fresh=1]` | Served. `?fresh=1` answers `503` when go2rtc cannot produce a new frame. |
 | GET, POST | `/detector/api/zones/registration`, `/detector/api/zones/registration/sample` | Served (proxied). |
 
-Native live video needs TURN credentials and a relay, which this build does
-not ship. The bootstrap reports `native_live` as `disabled`, and both live
-routes answer the typed `503` above. The browser page's live view does not use
-these routes.
+### Native live video
 
-**Stream epoch.** When the relay's WHEP answer carries an
-`X-SEV-Stream-Epoch` header, `/webrtc/api/webrtc` passes it through
-unchanged; when it does not, none is added. Stock go2rtc does not send one.
-Frame-exact boxes on native WebRTC video need a relay that provides the epoch;
-without it a client should hide boxes rather than draw them on the wrong frame.
+The app plays native live video (WebRTC) in one of two modes. This backend
+offers only **direct** mode: media goes straight between the phone and go2rtc
+across the LAN, with no TURN relay, so it works only when the phone is on the
+same LAN as the host. It is off until the operator sets `LIVE_CANDIDATE_HOST`
+(in compose: loads `deploy/compose.live.yaml`, see
+[`../deploy/README.md`](../deploy/README.md#live-video-in-the-iphone-app)).
+**Relay** mode (TURN credentials, relay-only ICE) is the mode the app already
+implements; this backend never offers it, and a backend that does keeps the
+relay semantics below unchanged.
+
+**How the app learns the mode.** The bootstrap schema stays
+`swift-edge-vision.bootstrap/v1`; `capabilities.native_live` gains optional
+fields. Unknown fields must be ignored.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | bool | As for every capability. |
+| `status` | string | `ready`, `disabled` or `unavailable`, as for every capability. |
+| `mode` | string, optional | `direct` or `relay`. Present only when `enabled` is `true`. Absent on an enabled capability means `relay` (backends from before this field). Any other value: treat native live as unavailable. |
+| `media_host` | string, direct only | Dotted-quad private IPv4 address (10/8, 172.16/12, 192.168/16) the media comes from. |
+| `media_port` | int, direct only | Its port, 1 to 65535. |
+
+Direct mode is ready exactly when `enabled == true`, `status == "ready"`,
+`mode == "direct"`, `media_host` parses as a private IPv4 address and
+`media_port` is in range. If `mode` is `direct` but `media_host` or
+`media_port` is missing or invalid, treat native live as unavailable. Example:
+
+```json
+"native_live": {"enabled": true, "status": "ready", "mode": "direct", "media_host": "192.168.1.50", "media_port": 8555}
+```
+
+Disabled is unchanged: `{"enabled": false, "status": "disabled"}`, with no
+other fields.
+
+**Direct mode, step by step.**
+
+1. Do **not** call `GET /api/v1/live/turn-credentials`. In this backend it
+   always answers `503` `native_live_unavailable` (`retryable: false`,
+   `Cache-Control: no-store`), in direct mode too. App builds that know only
+   relay mode read `native_live` as ready, call it, get that `503` and stop
+   with "not available", as they do today.
+2. Create the peer connection with `iceTransportPolicy = all` and **no ICE
+   servers** (no STUN, no TURN). Add exactly one receive-only video
+   transceiver (H.264) and nothing else: no audio, no data channel. The offer
+   must have exactly one media section, `m=video`, and exactly one direction
+   attribute in the whole SDP, `a=recvonly` (lower case), inside that section.
+   Any other offer is refused with `422` before it reaches go2rtc.
+3. Create the offer, wait for ICE gathering to complete (there is no trickle
+   ICE and no `PATCH`), and send it. The backend removes every `a=candidate`,
+   `a=end-of-candidates` and `a=remote-candidates` line from the offer before
+   go2rtc sees it, so the phone's own candidates are never used: go2rtc learns
+   the phone as a peer-reflexive candidate from the phone's connectivity
+   checks to `media_host:media_port`. The app may send candidates or not; it
+   makes no difference.
+
+   ```
+   POST /api/v1/live/whep
+   Authorization: Bearer <token>
+   Content-Type: application/sdp
+   Accept: application/sdp
+
+   <offer SDP>
+   ```
+
+4. Success is `201` with `Content-Type: application/sdp`,
+   `Cache-Control: no-store` and the answer SDP as the body. Treat any other
+   `2xx` as an error. The answer carries no `Location` header: there is no
+   session resource to `PATCH` or `DELETE`; close the peer connection to end
+   the session.
+5. Check the answer before applying it. Every `a=candidate` line has exactly
+   this form, with single spaces:
+   `a=candidate:<foundation> <component> <udp|tcp> <priority> <media_host> <media_port> typ host`,
+   optionally followed by these extensions, each at most once: `generation
+   <digits>`, `ufrag <ICE characters>`, `network-id <digits>`, `network-cost
+   <digits>`, and `tcptype passive` (required on, and only on, `tcp`). No
+   `raddr`/`rport`, nothing else. There is at least one such line. The `c=`
+   and `o=` lines name `IN IP4 0.0.0.0`, and there are no `a=rtcp:` or
+   `a=remote-candidates` lines (RTCP is multiplexed: `a=rtcp-mux`). The
+   backend already enforces all of this and refuses an answer with no
+   candidate (`502` `invalid_upstream_response`), so a failing check means a
+   broken backend: do not apply the answer.
+6. Once connected, check the selected candidate pair: the remote side must
+   have the address `media_host` (`host` or `prflx`; a `prflx` port may differ
+   from `media_port` when Docker translates go2rtc's own connectivity checks),
+   and the local side must be a `host` candidate. Otherwise close the
+   connection. Do not require a relay candidate in direct mode.
+
+**Stream epoch.** `X-SEV-Stream-Epoch` on the `201` is optional. When go2rtc
+sends one that is a UUID, the backend passes it through unchanged; otherwise
+none is sent, and it never invents one. The browser route
+`/webrtc/api/webrtc` passes it through the same way. Stock go2rtc does not
+send it. Without
+an epoch the app cannot line detector boxes up with video frames and should
+hide boxes rather than draw them on the wrong frame.
+
+**Errors** from `POST /api/v1/live/whep`. All bodies are
+`swift-edge-vision.error/v1` with `Cache-Control: no-store`, except `401`,
+which is plain text from the auth layer.
+
+| Status | `error.code` | `retryable` | Meaning |
+|---|---|---|---|
+| `401` | (plain text) | | Token missing or wrong. Stop until the token is fixed. |
+| `503` | `native_live_unavailable` | `false` | Native live is not enabled on this backend. Stop. |
+| `415` | `validation_failed` | `false` | `Content-Type` is not `application/sdp`. |
+| `413` | `validation_failed` | `false` | Offer larger than 1 MiB. |
+| `422` | `validation_failed` | `false` | Body is not SDP (must be UTF-8, start with `v=0`, have an `m=` line), or is not exactly one `m=video` section with `a=recvonly` (step 2). |
+| `503` | `live_busy` | `true` | Four session setups already in progress. Retry with backoff. |
+| `502` | `upstream_unavailable` | `true` | go2rtc did not answer in 15 s or could not be reached. Retry with backoff. |
+| `502` | `upstream_rejected` | `true` | go2rtc refused the session (for example no camera picture). Retry with backoff. |
+| `502` | `invalid_upstream_response` | `false` | go2rtc's answer was not SDP, or offered no candidate on `media_host:media_port` (the backend's live settings are incomplete). Stop and show it. |
+
+`OPTIONS` and every method other than `POST` never reach the handler. The
+request needs the token in the `Authorization` header: the `access_token`
+query parameter is accepted only on `GET` and `HEAD` (WebSocket upgrades are
+`GET`), never on `POST`, whatever `Upgrade` headers it carries. Direct mode
+requires `AUTH_MODE=token`; the backend refuses to start with
+`LIVE_CANDIDATE_HOST` set and `AUTH_MODE=none`. The token and every other
+client header stay in the backend: go2rtc gets only the offer (without
+candidates), `Content-Type`, `Accept`, and go2rtc's own API credentials when
+configured. The backend never follows an HTTP redirect from go2rtc.
+
+**Relay mode** (backends that offer it, not this one): `mode` is `relay` or
+absent; the app fetches `turn-credentials`, uses `iceTransportPolicy = relay`
+with exactly the one TURN server returned, and requires the selected pair to
+be the authorized relay, exactly as today. The WHEP request and the epoch
+header are the same in both modes.
+
+**What is protected.** Media is WebRTC, so it is always encrypted with
+DTLS-SRTP, keyed by the certificate fingerprints in the offer and answer.
+Signalling (the offer, the answer, and the bearer token) is plain HTTP unless
+TLS is put in front of the dashboard, so someone who can read LAN traffic can
+read the token and the SDP and could set up their own session with that token;
+someone who can also change that traffic can substitute their own answer and
+watch the stream.
+Direct mode does not work from outside the LAN: the only address offered is a
+private LAN address and no relay exists.
 
 ## Left out
 
@@ -246,7 +387,8 @@ are not included:
 - **Firebase sign-in and push notifications.** Replaced by the single shared
   token. Alerts still go through the notifier's ntfy pushes.
 - **Remote access** through a cloud gateway or a private overlay network.
-- **TURN relay and native WebRTC for the app** (see above).
+- **A TURN relay.** Native live video in the app works on the LAN only
+  (direct mode, above), not from outside it.
 - **The GPU statistics card.** It read a separate telemetry service that is
   not part of this stack.
 - **Automatic camera-shift recalibration** and its scene-registration

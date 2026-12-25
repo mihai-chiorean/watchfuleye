@@ -114,6 +114,14 @@ type config struct {
 
 	maxSSEConsumers int
 
+	// Native live video for the iPhone app in direct mode (native_live.go).
+	// Empty liveCandidateHost (LIVE_CANDIDATE_HOST) keeps it off. When set it
+	// is the private IPv4 address go2rtc advertises as its only ICE candidate,
+	// and liveMediaPort (LIVE_WEBRTC_PORT) the host port that candidate uses.
+	liveCandidateHost string
+	liveMediaPort     int
+	liveMediaPortRaw  string
+
 	// MQTT-to-browser detections bridge. Off is the safe default and opens no
 	// broker socket.
 	mqttBridgeMode mqttBridgeMode
@@ -236,6 +244,9 @@ func loadConfig() config {
 		go2rtcAPIUsername:       os.Getenv("GO2RTC_API_USERNAME"),
 		go2rtcAPIPassword:       os.Getenv("GO2RTC_API_PASSWORD"),
 		maxSSEConsumers:         envInt("MAX_SSE_CONSUMERS", 20),
+		liveCandidateHost:       strings.TrimSpace(os.Getenv("LIVE_CANDIDATE_HOST")),
+		liveMediaPort:           envInt("LIVE_WEBRTC_PORT", defaultLiveMediaPort),
+		liveMediaPortRaw:        os.Getenv("LIVE_WEBRTC_PORT"),
 		mqttBridgeMode:          mqttBridgeMode(strings.ToLower(envOr("MQTT_BRIDGE_MODE", string(mqttBridgeOff)))),
 		mqttBrokerHost:          envOr("MQTT_BROKER_HOST", "127.0.0.1"),
 		mqttBrokerPort:          envInt("MQTT_BROKER_PORT", 1883),
@@ -354,6 +365,9 @@ func (c config) Validate() error {
 		if !clipPathRE.MatchString(c.mobileEventClipPath) {
 			return fmt.Errorf("MOBILE_EVENT_CLIPS_ENABLED=1 requires a valid MOBILE_EVENT_CLIP_PATH")
 		}
+	}
+	if err := c.validateNativeLive(); err != nil {
+		return err
 	}
 	switch c.effectiveMQTTBridgeMode() {
 	case mqttBridgeOff, mqttBridgeShadow, mqttBridgeServe:

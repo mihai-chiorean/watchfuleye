@@ -170,7 +170,8 @@ func TestServeWebRTC_ForwardsLiveEndpointsWithBFFCredentials(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := newFakeGo2RTC(t)
 			p := newGo2RTCTestProxy(t, upstream.srv, true)
-			req := httptest.NewRequest(tc.method, tc.target, strings.NewReader("v=0\r\n"))
+			req := httptest.NewRequest(tc.method, tc.target, strings.NewReader(testOffer))
+			req.Header.Set("Content-Type", "application/sdp")
 			req.Header.Set("Authorization", "Bearer viewer-dashboard-token")
 			req.Header.Set("Cookie", "session=viewer")
 			rec := httptest.NewRecorder()
@@ -199,7 +200,8 @@ func TestServeWebRTC_ForwardsLiveEndpointsWithBFFCredentials(t *testing.T) {
 func TestServeWebRTC_NoCredentialsConfiguredSendsNoAuthorization(t *testing.T) {
 	upstream := newFakeGo2RTC(t)
 	p := newGo2RTCTestProxy(t, upstream.srv, false)
-	req := httptest.NewRequest(http.MethodPost, "/webrtc/api/webrtc?src=camera", strings.NewReader("v=0\r\n"))
+	req := httptest.NewRequest(http.MethodPost, "/webrtc/api/webrtc?src=camera", strings.NewReader(testOffer))
+	req.Header.Set("Content-Type", "application/sdp")
 	req.Header.Set("Authorization", "Bearer viewer-dashboard-token")
 	p.serveWebRTC(httptest.NewRecorder(), req)
 	got := upstream.requests()
