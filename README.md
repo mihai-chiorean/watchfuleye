@@ -199,9 +199,11 @@ October 2026 the detector runs on stock JetPack.
 - **The description model's engines.** The description service is here
   ([`describe/`](describe/)), but its TensorRT engines are built per board and
   are not in the repository.
-- **Remote access and native live video in the app.** The
-  [dashboard](dashboard/) is for a LAN: there is no cloud gateway, push
-  service or TURN relay, so the app shows events and clips but not live video.
+- **Remote access.** The [dashboard](dashboard/) is for a LAN: there is no
+  cloud gateway, push service or TURN relay. The backend can serve the app's
+  native live video on the LAN only (direct WebRTC, opt-in; see
+  [`deploy/README.md`](deploy/README.md#live-video-in-the-iphone-app)); the
+  app's support for that mode is not written yet.
 - **Real zone polygons and landmark templates.** They describe a real property.
   The zone-spec format is documented by the code in
   [`SceneZones.swift`](detector/Sources/DetectorCore/SceneZones.swift).

@@ -53,7 +53,8 @@ func (p *proxy) forwardStream(w http.ResponseWriter, r *http.Request, upURL stri
 	client := &http.Client{
 		// No overall timeout — the stream is long-lived.
 		// Individual read deadlines are handled by the context.
-		Timeout: 0,
+		Timeout:       0,
+		CheckRedirect: noUpstreamRedirects,
 		// Disable gzip to get raw SSE bytes.
 		Transport: &http.Transport{
 			DisableCompression:    true,

@@ -26,11 +26,11 @@ type mobileBootstrapVersions struct {
 }
 
 type mobileBootstrapCapabilities struct {
-	Events            mobileCapability `json:"events"`
-	EventClip         mobileCapability `json:"event_clip"`
-	Feedback          mobileCapability `json:"feedback"`
-	InboxDispositions mobileCapability `json:"inbox_dispositions"`
-	NativeLive        mobileCapability `json:"native_live"`
+	Events            mobileCapability     `json:"events"`
+	EventClip         mobileCapability     `json:"event_clip"`
+	Feedback          mobileCapability     `json:"feedback"`
+	InboxDispositions mobileCapability     `json:"inbox_dispositions"`
+	NativeLive        nativeLiveCapability `json:"native_live"`
 }
 
 type mobileCapability struct {
@@ -67,10 +67,9 @@ func (p *proxy) serveMobileBootstrap(w http.ResponseWriter, r *http.Request) {
 			inboxDispositions.Status = "ready"
 		}
 	}
-	// Native WebRTC with a TURN relay is not part of this build (see
-	// native_live.go). The field stays in the response so the app reads
-	// "disabled".
-	nativeLive := mobileCapability{Enabled: false, Status: "disabled"}
+	// Native WebRTC in direct (LAN) mode when LIVE_CANDIDATE_HOST is set,
+	// otherwise "disabled". See native_live.go.
+	nativeLive := p.nativeLive.capability()
 	eventClip := mobileCapability{Enabled: false, Status: "disabled"}
 	if p.mobileEvents != nil && p.mobileEvents.clipsEnabled {
 		eventClip.Status = "unavailable"

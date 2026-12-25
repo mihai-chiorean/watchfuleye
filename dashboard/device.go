@@ -96,7 +96,7 @@ type liveZoneUpdater struct {
 
 func newLiveZoneUpdater(cfg config) *liveZoneUpdater {
 	return &liveZoneUpdater{
-		client: &http.Client{Timeout: 8 * time.Second},
+		client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: noUpstreamRedirects},
 		store:  fileZoneStore{},
 	}
 }

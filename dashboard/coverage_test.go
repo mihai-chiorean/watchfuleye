@@ -139,7 +139,7 @@ func TestServeWebRTC_REST(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(p.serveWebRTC))
 	defer srv.Close()
 
-	resp, err := http.Post(srv.URL+"/webrtc/api/webrtc?src=camera", "application/sdp", strings.NewReader("offer-sdp"))
+	resp, err := http.Post(srv.URL+"/webrtc/api/webrtc?src=camera", "application/sdp", strings.NewReader(testOffer))
 	if err != nil {
 		t.Fatal(err)
 	}

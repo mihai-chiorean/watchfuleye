@@ -52,6 +52,7 @@ type proxy struct {
 	mqttBridge     *mqttBridge
 	mobileEvents   *mobileEventsAPI
 	mobileFeedback *mobileFeedbackAPI
+	nativeLive     *nativeLiveAPI
 
 	clientDiagnostics *clientDiagnosticsAPI
 	now               func() time.Time
@@ -70,6 +71,7 @@ func newProxyWithContext(ctx context.Context, cfg config) *proxy {
 		now:          time.Now,
 	}
 	p.clientDiagnostics = newClientDiagnosticsAPI(p.now)
+	p.nativeLive = newNativeLiveAPI(cfg)
 	p.mobileFeedback = newMobileFeedbackAPI(cfg.mobileFeedbackEnabled, cfg.mobileFeedbackDBPath, time.Now)
 	p.mobileEvents.feedback = p.mobileFeedback
 	p.mobileEvents.configureClips(
@@ -636,11 +638,30 @@ func (p *proxy) serveWebRTC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := r.Clone(r.Context())
+	if upPath == "/api/webrtc" {
+		// The same offer rules as the app's native route (sdp_guard.go): an
+		// offer that sends video would make the viewer a producer of the
+		// camera stream.
+		offer, status, msg := readViewerOffer(w, r)
+		if status != 0 {
+			http.Error(w, msg, status)
+			return
+		}
+		out.Body = io.NopCloser(bytes.NewReader(offer))
+		out.ContentLength = int64(len(offer))
+		out.Header.Set("Content-Type", "application/sdp")
+	}
 	out.URL.Path = "/webrtc" + upPath
 	out.URL.RawPath = ""
 	out.URL.RawQuery = rawQuery
 	p.webrtcProxy.ServeHTTP(w, out)
 }
+
+// noUpstreamRedirects is the CheckRedirect of every upstream HTTP client: a
+// 3xx from an upstream is returned as it is and never followed, so no upstream
+// (or anything that can answer in its place) can point the backend at another
+// host.
+func noUpstreamRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // withoutAccessToken drops the viewer's access_token query parameter (the
 // dashboard token used for SSE/WS) before a query is forwarded upstream.
@@ -680,7 +701,7 @@ func (p *proxy) proxySimple(w http.ResponseWriter, r *http.Request, upURL string
 		upReq.ContentLength = r.ContentLength
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: noUpstreamRedirects}
 	resp, err := client.Do(upReq)
 	if err != nil {
 		// The error from Do is a *url.Error whose string embeds the FULL request
@@ -775,7 +796,7 @@ func refreshBaseline(cfg config, cached string) error {
 		return err
 	}
 	cfg.setGo2RTCAuth(req.Header)
-	client := &http.Client{Timeout: 6 * time.Second}
+	client := &http.Client{Timeout: 6 * time.Second, CheckRedirect: noUpstreamRedirects}
 	resp, err := client.Do(req)
 	if err != nil {
 		slog.Debug("zones baseline refresh: go2rtc unreachable", "err", err)

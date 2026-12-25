@@ -65,10 +65,12 @@ func buildMuxWithContext(ctx context.Context, cfg config, mw *authMiddleware) ht
 	// Client-reported failure diagnostics. The phone posts one bounded JSON note when a clip or the player fails; it is validated,
 	// rate-limited, logged at WARN, and never stored.
 	mux.Handle("POST /api/v1/client-diagnostics", protect(p.clientDiagnostics.serve))
-	// Native WebRTC for the iPhone app: not provided (no TURN relay); both
-	// routes answer a typed 503. See native_live.go.
-	mux.Handle("GET /api/v1/live/turn-credentials", protect(serveNativeLiveUnavailable))
-	mux.Handle("POST /api/v1/live/whep", protect(serveNativeLiveUnavailable))
+	// Native WebRTC for the iPhone app (native_live.go). Off unless
+	// LIVE_CANDIDATE_HOST is set; then WHEP is served in direct (LAN) mode.
+	// There is never a TURN relay, so turn-credentials always answers a
+	// typed 503.
+	mux.Handle("GET /api/v1/live/turn-credentials", protect(p.nativeLive.serveTURNCredentials))
+	mux.Handle("POST /api/v1/live/whep", protect(p.nativeLive.serveWHEP))
 	mux.Handle("GET /api/detections/transport", protect(p.serveDetectionsTransport))
 	// The detector's class names (labels.go).
 	mux.Handle("GET /api/labels", protect(p.serveLabels))
