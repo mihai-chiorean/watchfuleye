@@ -22,6 +22,14 @@ streams:
     #                 Several cameras misbehave when a client requests it.
     - "${RTSP_URL}#transport=tcp#timeout=30#backchannel=0"
 
+webrtc:
+  # No public STUN servers (go2rtc's default asks Cloudflare and Google). The
+  # relay then never learns this network's public address, so a WebRTC answer
+  # it gives (the dashboard's /webrtc/api/webrtc route) cannot carry one. The
+  # dashboard's default live view (MSE over a WebSocket) does not use ICE and
+  # is unaffected.
+  ice_servers: []
+
 log:
   level: info
   format: text

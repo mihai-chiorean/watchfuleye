@@ -570,6 +570,74 @@ Clips in the page need [Recording and clips](#recording-and-clips). The snooze
 button needs the same `SNOOZE_TOKEN` in the notifier and the dashboard; set it
 in `.env` and both get it.
 
+## Live video in the iPhone app
+
+This part is optional and off by default. With it on, the iPhone app plays the
+camera as WebRTC video straight from go2rtc on this host. It works only on the
+LAN: there is no relay, so a phone on mobile data or another network gets no
+live video. The dashboard must already be open to the LAN with a token (see
+[Dashboard](#dashboard)); the app does its signalling through it.
+
+It needs `AUTH_MODE=token`: the dashboard refuses to start with
+`LIVE_CANDIDATE_HOST` set and `AUTH_MODE=none`, because the app cannot pass
+the browser checks that mode applies. Turn it on in `.env`, with this host's
+address on the LAN (give the host a
+fixed address or a DHCP reservation; if it changes, update this line):
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.live.yaml
+LIVE_CANDIDATE_HOST=192.168.1.50   # this host's private IPv4 address
+#LIVE_WEBRTC_PORT=8555             # change if 8555 is taken on the host
+```
+
+then `docker compose --profile dashboard up -d`. `compose.live.yaml` is
+loaded only through `COMPOSE_FILE` (or `-f compose.yaml -f compose.live.yaml`);
+loaded without `LIVE_CANDIDATE_HOST`, compose refuses to start. Without it,
+nothing below happens: no port is published and the app's live routes answer
+`503 native_live_unavailable`.
+
+What changes when it is on:
+
+- **Ports.** `LIVE_WEBRTC_PORT` (default `8555`) is published on the host for
+  both **TCP and UDP**, on all interfaces. Docker's published ports bypass
+  host firewalls such as `ufw`; if the host has a network interface you do not
+  trust, set `LIVE_PUBLISH_ADDR` to the LAN address to publish on that one
+  only. Then go2rtc, and with it the detector, does not start while that
+  address is missing (for example before DHCP has answered), so leave it
+  unset unless you need it.
+- **go2rtc** also loads [`go2rtc/live.yaml`](go2rtc/live.yaml): it listens
+  for WebRTC on that port (IPv4 only), and advertises
+  `LIVE_CANDIDATE_HOST:LIVE_WEBRTC_PORT` as its manual ICE candidate.
+- **The dashboard** reports `native_live` as ready in direct mode. It is the
+  enforcement point: in every WebRTC answer it hands the app it keeps only
+  that one address and port (and sets the other address fields to
+  `0.0.0.0`), so a misconfigured go2rtc cannot give the phone any other
+  address. It accepts only offers to receive one video stream and removes the
+  offer's candidates, so go2rtc contacts no address the phone chose.
+
+What is and is not protected:
+
+- **Media** is encrypted end to end between the phone and go2rtc. WebRTC
+  always uses DTLS-SRTP, keyed by certificate fingerprints exchanged in the
+  signalling. Someone who only watches LAN traffic can see that a stream is
+  flowing and roughly how much, not the picture. Someone who can intercept
+  and change the plain-HTTP signalling (below) can substitute their own
+  answer and watch.
+- **Signalling is plain HTTP** to the dashboard, with the `DASHBOARD_TOKEN` as
+  a bearer token. Someone who can read your LAN traffic can read the token and
+  then watch the camera and use the rest of the dashboard. Put a TLS reverse
+  proxy in front of the dashboard if that matters on your network.
+- **Wi-Fi client isolation** (common on guest networks and some mesh systems)
+  blocks phone-to-host traffic and with it live video, even when the
+  dashboard itself is reachable through the router.
+
+To check it from the host: `docker compose ps go2rtc` should list
+`0.0.0.0:8555->8555/tcp` and `0.0.0.0:8555->8555/udp`, and
+`docker compose logs dashboard` logs `native live: WHEP answer sent` with `kept_candidates` for each session
+the app opens. `kept_candidates=0` (the app gets `502
+invalid_upstream_response`) means go2rtc is not advertising
+`LIVE_CANDIDATE_HOST`; check that `compose.live.yaml` is loaded.
+
 ## Where to look
 
 | What | How |
@@ -585,6 +653,7 @@ in `.env` and both get it.
 | Notifier logs | `docker compose logs -f notifier` |
 | Descriptions (optional) | `docker compose logs -f describe`; `data/log/describe.log` |
 | Dashboard (optional) | `docker compose logs -f dashboard`; `http://localhost:8080/` |
+| Live video in the app (optional) | `docker compose logs dashboard \| grep "native live"` |
 | Recorder (optional) | `docker compose logs -f recorder`; `curl -s 'localhost:9996/list?path=camera'` lists the recorded time ranges. |
 
 To reach these ports from another machine, set `PUBLISH_ADDR=0.0.0.0` in
@@ -596,6 +665,12 @@ trust.
 - The detector reads `rtsp://go2rtc:8554/camera?video`. The `?video` is
   deliberate. Without it, go2rtc also offers the camera's audio track, and an
   audio track crashes GStreamer's `rtspsrc` at pipeline startup.
+- The relay is configured with no STUN servers (`ice_servers: []` in
+  `go2rtc/go2rtc.yaml`; go2rtc's default asks Cloudflare and Google). It never
+  learns this network's public address, so no WebRTC answer it gives can carry
+  one. The dashboard's default live view (MSE over a WebSocket) does not use
+  ICE and is unaffected. Of the page's live modes only the optional WebRTC one
+  uses ICE, and this removes only public-address candidates from its answers.
 - Only the `go2rtc` service receives your `RTSP_URL`. The detector's
   `RTSP_URL` is fixed to the relay in `compose.yaml`.
 - The detector is capped at 5 GiB of memory plus 5 GiB of swap, with

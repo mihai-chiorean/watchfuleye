@@ -1,0 +1,34 @@
+# go2rtc settings for native live video in the iPhone app (direct mode).
+#
+# Loaded as a second -config file only by compose.live.yaml; the base stack
+# never reads it. go2rtc merges it over go2rtc.yaml. See README.md, "Live
+# video in the iPhone app".
+#
+# ${LIVE_CANDIDATE_HOST} and ${LIVE_WEBRTC_PORT} are expanded by go2rtc from
+# the container environment, which compose.live.yaml sets.
+webrtc:
+  # Fixed TCP and UDP port. compose.live.yaml publishes the same port number
+  # on the host: when go2rtc sends the first connectivity check to the phone,
+  # Docker's source NAT then keeps this port, so the phone sees the address
+  # it was told about rather than a second one.
+  listen: ":${LIVE_WEBRTC_PORT}"
+
+  # The only address the phone is told about: the host's LAN address and the
+  # published port.
+  candidates:
+    - ${LIVE_CANDIDATE_HOST}:${LIVE_WEBRTC_PORT}
+
+  # No STUN or TURN servers: go2rtc does not ask a public server for this
+  # network's public address, so it has none to advertise. (go2rtc.yaml sets
+  # this too; repeated here so this file stands on its own.)
+  ice_servers: []
+
+  filters:
+    # IPv4 only, for both the listeners and the candidates go2rtc gathers on
+    # its own interfaces: a host with a global IPv6 address would otherwise
+    # gather it. go2rtc 1.9.14 applies this list (webrtc.NewServerAPI); it
+    # also always drops its 172.16.0.0/12 (Docker) addresses from answers.
+    # It does NOT apply filters.candidates. Whatever go2rtc emits, the
+    # dashboard is the enforcement point: it passes the phone only the
+    # candidate above (native_live.go, sdp_guard.go).
+    networks: [udp4, tcp4]

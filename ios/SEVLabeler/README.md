@@ -191,8 +191,8 @@ carry a `schema` field with a `swift-edge-vision.<name>/v<N>` identifier.
 | GET | `/api/v1/inbox/dispositions` | Events discarded from the inbox | `inbox-disposition-list/v1` |
 | PUT | `/api/v1/inbox/dispositions/{operation_id}` | Idempotent discard | `inbox-disposition/v1`, `inbox-disposition-resource/v1` |
 | POST | `/api/v1/client-diagnostics` | Fire-and-forget clip failure note | `client-diagnostic/v1` |
-| GET | `/api/v1/live/turn-credentials` | Short-lived TURN credentials and relay policy; must be `no-store`. The public backend answers `503 native_live_unavailable` | `turn-credentials/v1` |
-| POST | `/api/v1/live/whep` | WHEP offer (`application/sdp`), expects `201` with the SDP answer and an `X-SEV-Stream-Epoch` header. The public backend answers `503 native_live_unavailable` | |
+| GET | `/api/v1/live/turn-credentials` | Relay mode only: short-lived TURN credentials and relay policy; must be `no-store`. The public backend never offers relay mode and always answers `503 native_live_unavailable`; in direct mode the app must not call it | `turn-credentials/v1` |
+| POST | `/api/v1/live/whep` | WHEP offer (`application/sdp`), expects `201` with the SDP answer; `X-SEV-Stream-Epoch` is optional. The public backend serves it when `native_live` reports `mode: direct` (LAN only, see `dashboard/README.md`, "Native live video") and otherwise answers `503 native_live_unavailable` | |
 | GET | `/detector/api/detections/stream` | Detector frames as Server-Sent Events | `detection-frame/v2` |
 | GET | `/zones/spec.json` | Current zone spec with a strong `ETag` | `zone-spec/v1` |
 | PUT | `/zones/spec.json` | Save the zone spec with `If-Match` | `zone-spec/v1` |

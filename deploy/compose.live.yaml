@@ -1,0 +1,34 @@
+# Native live video for the iPhone app, on the LAN only (WebRTC straight
+# between the phone and go2rtc, no relay). Off unless this file is loaded.
+# See README.md, "Live video in the iPhone app".
+#
+# Turn it on in .env (both lines):
+#   COMPOSE_FILE=compose.yaml:compose.live.yaml
+#   LIVE_CANDIDATE_HOST=<this host's private IPv4 address on the LAN>
+#
+# Loaded without LIVE_CANDIDATE_HOST, compose refuses to start. Without this
+# file the stack publishes no WebRTC port, go2rtc advertises nothing new, and
+# the dashboard's native live routes answer 503 native_live_unavailable.
+services:
+  go2rtc:
+    environment:
+      LIVE_CANDIDATE_HOST: ${LIVE_CANDIDATE_HOST:?set LIVE_CANDIDATE_HOST in .env to this host's LAN IPv4 address, or remove compose.live.yaml from COMPOSE_FILE}
+      LIVE_WEBRTC_PORT: ${LIVE_WEBRTC_PORT:-8555}
+    command: ["go2rtc", "-config", "/config/go2rtc.yaml", "-config", "/config/live.yaml"]
+    volumes:
+      - ./go2rtc/live.yaml:/config/live.yaml:ro
+    ports:
+      # WebRTC media (ICE, then DTLS-SRTP). On all host interfaces by default;
+      # LIVE_PUBLISH_ADDR=<LAN address> limits it to one, but then go2rtc
+      # (and with it the detector) does not start while that address is
+      # missing, for example before DHCP has answered.
+      # Same port number inside and outside; see go2rtc/live.yaml.
+      - "${LIVE_PUBLISH_ADDR:-0.0.0.0}:${LIVE_WEBRTC_PORT:-8555}:${LIVE_WEBRTC_PORT:-8555}/tcp"
+      - "${LIVE_PUBLISH_ADDR:-0.0.0.0}:${LIVE_WEBRTC_PORT:-8555}:${LIVE_WEBRTC_PORT:-8555}/udp"
+
+  dashboard:
+    environment:
+      # The dashboard advertises direct mode in its bootstrap and keeps only
+      # this address and port in the answers it relays to the phone.
+      LIVE_CANDIDATE_HOST: ${LIVE_CANDIDATE_HOST:?set LIVE_CANDIDATE_HOST in .env to this host's LAN IPv4 address, or remove compose.live.yaml from COMPOSE_FILE}
+      LIVE_WEBRTC_PORT: ${LIVE_WEBRTC_PORT:-8555}
